@@ -1,3 +1,4 @@
+import { MAX_HOURLY_FALLBACK_AGE_MS } from "../providerCache.ts";
 import type { ProviderSnapshot } from "../types.ts";
 
 export const HOUR_MS = 3_600_000;
@@ -35,6 +36,12 @@ export interface HourlyComparison {
   dates: [string, string];
   asOf: number;
   sources: HourlyProviderSeries[];
+}
+
+export function staleHourlyDeadline(source: HourlyProviderSeries): number | null {
+  if (source.status !== "stale" || !source.fetchedAt) return null;
+  const fetchedAt = Date.parse(source.fetchedAt);
+  return Number.isFinite(fetchedAt) ? fetchedAt + MAX_HOURLY_FALLBACK_AGE_MS : null;
 }
 
 export function kstStamp(at: number): string {

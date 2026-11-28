@@ -361,3 +361,132 @@ test("an aged empty average can refresh before the last native hour expires", as
   await expect(table.getByRole("row", { name: /07:00–08:00/ }).getByRole("cell").last()).toHaveText("미발표0곳");
   expect(requests).toBe(2);
 });
+
+const staleFetchedAt = at("2026-11-29T10:00:00");
+const staleViewedAt = at("2026-11-29T10:09:00");
+const staleHour = at("2026-11-29T12:00:00").getTime();
+
+async function openStaleComparison(page: Page) {
+  await page.clock.install({ time: at("2026-11-29T10:08:50") });
+  await page.clock.pauseAt(staleViewedAt);
+  let requests = 0;
+  await page.route("**/api/local-forecast", (route) => {
+    requests += 1;
+    return route.fulfill({ json: {
+      ...forecast,
+      hourlyComparison: {
+        asOf: staleViewedAt.getTime(),
+        dates: ["2026-11-29", "2026-11-30"],
+        sources: [
+          { id: "open-meteo", name: "Open-Meteo", status: "stale", fetchedAt: staleFetchedAt.toISOString(),
+            hours: { [staleHour]: { chance: 77, amount: 4 } } },
+          { id: "kma", name: "KMA", status: "fresh",
+            hours: { [staleHour]: { chance: 14, amount: 1 } } },
+          { id: "visual-crossing", name: "Visual Crossing", status: "fresh",
+            hours: { [staleHour]: { chance: 42, amount: 3 } } },
+        ],
+      },
+    } });
+  });
+  await page.goto(seoulUrl);
+  const { reveal, mode, raw, table, back } = controls(page);
+  await reveal.click();
+  await mode.selectOption("open-meteo");
+  const hour = { name: /11:00–12:00/ };
+  const reading = raw.getByRole("row", hour);
+  const average = table.getByRole("row", hour);
+  const option = mode.locator('option[value="open-meteo"]');
+  await expect(reading).toContainText("77%");
+  await expect(reading).toContainText("4 mm");
+  await expect(option).toHaveText("Open-Meteo · 이전 응답");
+  await expect(average).toContainText("2 mm2곳 · KMA, Visual Crossing");
+  await expect(average).not.toContainText("77%");
+  return { back, reveal, mode, reading, average, option, requests: () => requests };
+}
+
+test("an open raw comparison expires precisely at ten minutes without changing fresh averages", async ({ page }) => {
+  const { mode, reading, average, option, requests } = await openStaleComparison(page);
+  await page.clock.runFor(59_999);
+  await expect(reading).toContainText("77%");
+  await expect(option).toHaveText("Open-Meteo · 이전 응답");
+  await page.clock.runFor(1);
+  await expect(option).toHaveText("Open-Meteo · 응답 없음");
+  await expect(mode).toHaveValue("open-meteo");
+  await expect(page.getByRole("region", { name: "서비스 원값" })).toContainText("서비스 응답이 없습니다.");
+  await expect(reading).not.toContainText(/77%|4 mm/);
+  await expect(average).toContainText("2 mm2곳 · KMA, Visual Crossing");
+
+  await mode.selectOption("kma");
+  await expect(reading).toContainText("14%");
+  await expect(reading).toContainText("1 mm");
+  await mode.selectOption("open-meteo");
+  await expect(reading).not.toContainText(/77%|4 mm/);
+  expect(requests()).toBe(1);
+});
+
+for (const resume of ["pageshow", "visibilitychange"] as const) {
+  test(`a raw comparison expires on ${resume} after suspension without loading a forecast`, async ({ page }) => {
+    const { back, reveal, mode, reading, option, requests } = await openStaleComparison(page);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.clock.fastForward(120_000);
+    await page.evaluate((event) => {
+      Reflect.deleteProperty(document, "visibilityState");
+      const target = event === "pageshow" ? window : document;
+      target.dispatchEvent(new Event(event));
+    }, resume);
+    await expect(option).toHaveText("Open-Meteo · 응답 없음");
+    await expect(reading).not.toContainText(/77%|4 mm/);
+    await back.click();
+    await expect(reveal).toBeVisible();
+    await reveal.click();
+    await mode.selectOption("open-meteo");
+    await expect(option).toHaveText("Open-Meteo · 응답 없음");
+    await expect(reading).not.toContainText(/77%|4 mm/);
+    expect(requests()).toBe(1);
+  });
+}
+
+test("leaving the raw comparison cancels its pending expiry", async ({ page }) => {
+  const { back, reveal, mode, reading, option, requests } = await openStaleComparison(page);
+  const deadline = at("2026-11-29T10:10:00").getTime();
+  await page.evaluate((expireAt) => {
+    const timers: Window = window;
+    const schedule = timers.setTimeout.bind(timers);
+    const cancel = timers.clearTimeout.bind(timers);
+    let expiryTimer: number | undefined;
+    const receipt = document.createElement("meta");
+    receipt.name = "raw-expiry-timer";
+    document.head.append(receipt);
+    timers.setTimeout = (handler, delay, ...args) => {
+      if (delay === undefined || Date.now() + delay !== expireAt || typeof handler !== "function") {
+        return schedule(handler, delay, ...args);
+      }
+      receipt.content = "scheduled";
+      expiryTimer = schedule(() => {
+        receipt.content = "fired";
+        handler(...args);
+      }, delay);
+      return expiryTimer;
+    };
+    timers.clearTimeout = (handle) => {
+      if (handle !== undefined && handle === expiryTimer) receipt.content = "cancelled";
+      cancel(handle);
+    };
+    window.dispatchEvent(new Event("pageshow"));
+  }, deadline);
+  const receipt = page.locator('meta[name="raw-expiry-timer"]');
+  await expect(receipt).toHaveAttribute("content", "scheduled");
+  await back.click();
+  await expect(reveal).toBeVisible();
+  await expect(receipt).toHaveAttribute("content", "cancelled");
+  await page.clock.fastForward(60_000);
+  await expect(receipt).toHaveAttribute("content", "cancelled");
+  await reveal.click();
+  await mode.selectOption("open-meteo");
+  await expect(option).toHaveText("Open-Meteo · 응답 없음");
+  await expect(reading).not.toContainText(/77%|4 mm/);
+  expect(requests()).toBe(1);
+});

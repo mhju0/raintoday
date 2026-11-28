@@ -1668,7 +1668,8 @@ export default function LocalForecastExperience() {
   const [detailStart, setDetailStart] = useState<number | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [contextWarning, setContextWarning] = useState<string | null>(null);
-  const now = useForecastClock(state.kind === "ready");
+  const rawSources = state.kind === "ready" && detailStart !== null ? state.forecast.hourlyComparison?.sources : undefined;
+  const now = useForecastClock(state.kind === "ready", rawSources);
 
   function cancelRequest() {
     generation.current += 1;

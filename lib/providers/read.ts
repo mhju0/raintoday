@@ -1,4 +1,5 @@
 import { cachedFetch } from "../cache.ts";
+import { MAX_HOURLY_FALLBACK_AGE_MS } from "../providerCache.ts";
 import {
   DEFAULT_FORECAST_LOCATION,
   forecastLocationCacheKey,
@@ -29,8 +30,6 @@ function emptySnapshot(id: WeatherProviderStatus["id"], status: WeatherProviderS
   return { id, status, current: null, hourly: [], daily: [] };
 }
 
-// Only the individually labeled hourly comparison may show a last-good reply.
-const MAX_HOURLY_FALLBACK_AGE_MS = 10 * 60 * 1000;
 const MAX_CURRENT_AGE_MS = 2 * 60 * 60 * 1000;
 
 export function isFreshProvider(snapshot: ProviderSnapshot): boolean {
