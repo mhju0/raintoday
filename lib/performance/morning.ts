@@ -1,6 +1,7 @@
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
-import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
+import { isFreshProvider } from "../providers/read.ts";
+import { COMPARED_PROVIDER_IDS, comparedProviderFault } from "../providers/selection.ts";
 import type { ProviderSnapshot } from "../types.ts";
 import type { FaultedProvider } from "./capture.ts";
 import { blendPrecipitation } from "./influence.ts";
@@ -150,19 +151,12 @@ async function captureStationWindow(
   // The same refusal as a cohort capture, for the same reason: a capture short one
   // provider by fault is indistinguishable from an honest one, and it is never
   // rewritten. A missing key is permanent, so `needs-config` is not a fault.
-  const faultedProviders: FaultedProvider[] = snapshots.flatMap((snapshot) =>
-    compared.has(snapshot.id) && snapshot.status.availability === "error"
-      ? [{
-        provider: snapshot.id as FaultedProvider["provider"],
-        message: snapshot.status.message,
-        ...(snapshot.status.cause ? { cause: snapshot.status.cause } : {}),
-      }]
-      : []);
+  const comparedSnapshots = snapshots.filter((snapshot) => compared.has(snapshot.id));
+  const faultedProviders = comparedSnapshots.map(comparedProviderFault).filter((fault) => fault !== null);
   if (faultedProviders.length > 0) {
     return { status: "faulted", reason: "provider-fault", capture: null, faultedProviders };
   }
-  const providers: MorningProviderForecast[] = snapshots.flatMap((snapshot) => {
-    if (!compared.has(snapshot.id)) return [];
+  const providers: MorningProviderForecast[] = comparedSnapshots.filter(isFreshProvider).flatMap((snapshot) => {
     const hours = morningWindowHours(snapshot, targetDate, windowStartHour);
     const chances = hours.map((hour) => hour.probability).filter(validProbability);
     return chances.length === 0

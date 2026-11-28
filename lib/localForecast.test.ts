@@ -709,3 +709,41 @@ test("all active provider adapters can contribute through both serving and captu
   assert.equal(served.recommendation.amountProviderCount, ids.length);
   assert.equal(served.recommendation.precipitationAmountMm, 0);
 });
+
+test("stale snapshots cannot supply current, legacy hourly or daily forecasts", async () => {
+  const now = new Date("2026-08-13T18:10:00+09:00");
+  const location = createForecastLocation({ name: "서울", latitude: 37.57, longitude: 126.97 });
+  const older = snapshot("open-meteo", 90, 10);
+  const fresh = snapshot("kma", 10, 20);
+  const current = {
+    time: now.toISOString(), temperature: 25, apparentTemperature: null,
+    humidity: null, windSpeed: null, windDirection: null, precipitation: null,
+    cloudCover: null, condition: "clear" as const,
+  };
+  older.status.stale = true;
+  older.status.fetchedAt = "2026-08-13T09:04:00.000Z";
+  older.current = { ...current, temperature: 10 };
+  fresh.current = current;
+  older.hourly = [{
+    time: "2026-08-13T19:00:00+09:00", temperature: 10, precipitationProbability: 90,
+    windSpeed: null, humidity: null, condition: "rain",
+  }];
+  const read = (snapshots: ProviderSnapshot[]) => readLocalForecast({ location, elevationM: null }, {
+    now,
+    readForecasts: async () => snapshots,
+    readEvidence: async () => ({ status: "unavailable", reason: "database-not-configured", station: null, profile: null }),
+  });
+  const mixed = await read([older, fresh]);
+  assert.equal(mixed.recommendation.precipitationProbability, 10);
+  assert.equal(mixed.recommendation.precipitationAmountMm, 20);
+  assert.equal(mixed.current?.temperature, 25);
+  assert.equal(mixed.hourly, null);
+  assert.equal(mixed.hourlyComparison.sources[0]?.status, "stale");
+  assert.equal(mixed.hourlyComparison.sources[0]?.fetchedAt, older.status.fetchedAt);
+
+  const staleOnly = await read([older]);
+  assert.equal(staleOnly.current, null);
+  assert.equal(staleOnly.recommendation.precipitationProbability, null);
+  assert.equal(staleOnly.today, null);
+  assert.deepEqual(staleOnly.outlook, []);
+});

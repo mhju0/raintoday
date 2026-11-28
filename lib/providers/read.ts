@@ -29,6 +29,14 @@ function emptySnapshot(id: WeatherProviderStatus["id"], status: WeatherProviderS
   return { id, status, current: null, hourly: [], daily: [] };
 }
 
+// Only the individually labeled hourly comparison may show a last-good reply.
+const MAX_HOURLY_FALLBACK_AGE_MS = 10 * 60 * 1000;
+const MAX_CURRENT_AGE_MS = 2 * 60 * 60 * 1000;
+
+export function isFreshProvider(snapshot: ProviderSnapshot): boolean {
+  return snapshot.status.availability === "ok" && !snapshot.status.stale;
+}
+
 const MAX_CAUSE_DEPTH = 4;
 
 /** Error text this codebase throws itself, quoted as is because it can hold no key. */
@@ -112,7 +120,27 @@ export function createWeatherProvider(definition: WeatherProviderDefinition): We
           definition.ttlMs,
           () => definition.load(location),
         );
+        const fetchedAt = new Date(result.storedAt).toISOString();
+        if (result.stale && result.ageMs >= MAX_HOURLY_FALLBACK_AGE_MS) {
+          return emptySnapshot(definition.id, {
+            id: definition.id,
+            name: statusName,
+            availability: "error",
+            message: definition.messages.error,
+            cause: "expired forecast cache",
+            missingEnvVars: [],
+            lastUpdated: null,
+            fromCache: true,
+            fetchedAt,
+          });
+        }
+        const observedAt = Date.parse(result.value.current.time);
+        const current = !result.stale && Date.now() - observedAt < MAX_CURRENT_AGE_MS
+          ? result.value.current : null;
         return {
+          ...result.value,
+          current,
+          daily: result.stale ? [] : result.value.daily,
           id: definition.id,
           status: {
             id: definition.id,
@@ -120,11 +148,11 @@ export function createWeatherProvider(definition: WeatherProviderDefinition): We
             availability: "ok",
             message: result.stale ? definition.messages.stale : definition.messages.ok,
             missingEnvVars: [],
-            lastUpdated: result.value.current.time,
+            lastUpdated: current?.time ?? null,
+            fetchedAt,
             fromCache: result.fromCache,
             stale: result.stale,
           },
-          ...result.value,
         };
       } catch (error) {
         return emptySnapshot(definition.id, {

@@ -234,3 +234,22 @@ test("a compared fault with no target-day entry still refuses capture", async ()
   assert.deepEqual(result.faultedProviders, [{ provider: "kma", message: "provider read failed" }]);
   assert.deepEqual(await store.loadCaptures(station.id, "18"), []);
 });
+
+test("a stale compared forecast cannot freeze a daily capture, and a fresh retry can", async () => {
+  const store = new InMemoryPerformanceStore();
+  const fresh = snapshot("kma", 10);
+  const older = snapshot("open-meteo", 90);
+  const input = {
+    station, cohort: "06" as const, now: new Date("2026-08-13T06:10:00+09:00"), store,
+  };
+  const refused = await captureStationForecast({
+    ...input, readForecasts: async () => [fresh, { ...older, status: { ...older.status, stale: true } }],
+  });
+  assert.equal(refused.status, "faulted");
+  assert.equal(refused.faultedProviders[0]?.cause, "stale forecast cache");
+  assert.deepEqual(await store.loadCaptures("108", "06"), []);
+
+  const recovered = await captureStationForecast({ ...input, readForecasts: async () => [fresh, older] });
+  assert.equal(recovered.status, "inserted");
+  assert.equal(recovered.capture?.frozenBlend.equalProbability, 50);
+});

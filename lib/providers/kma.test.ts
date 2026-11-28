@@ -290,3 +290,37 @@ test("each forecast hour carries its 1시간 강수량 (PCP) as an amount", asyn
   assert.deepEqual(hourly.map((hour) => hour.precipitationAmount), [2, null, null]);
   assert.deepEqual(hourly.map((hour) => hour.precipitationAmountRange), [null, { lowMm: 0, highMm: 1 }, null]);
 });
+
+test("KMA keeps the observation request stamp across the midnight :45 cutoff", async (t) => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T00:44:59+09:00") });
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input);
+    if (!url.pathname.endsWith("getUltraSrtNcst")) return new Response(okJson(FCST_ITEMS));
+    assert.equal(url.searchParams.get("base_date"), "20261128");
+    assert.equal(url.searchParams.get("base_time"), "2300");
+    t.mock.timers.tick(2_000);
+    return new Response(okJson(NCST_ITEMS));
+  });
+  const snapshot = await kmaProvider.read();
+  assert.equal(snapshot.current?.time, "2026-11-28T23:00:00+09:00");
+});
+
+test("KMA walks earlier forecast issues from one clock across the publication cutoff", async (t) => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T00:09:59+09:00") });
+  const issues: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("getUltraSrtNcst")) return new Response(okJson(NCST_ITEMS));
+    issues.push(url.searchParams.get("base_date") + "/" + url.searchParams.get("base_time"));
+    if (issues.length === 1) {
+      t.mock.timers.tick(2_000);
+      return new Response(okJson([]));
+    }
+    return new Response(okJson(FCST_ITEMS));
+  });
+  const snapshot = await kmaProvider.read();
+  assert.deepEqual(issues, ["20261128/2000", "20261128/1700"]);
+  assert.equal(snapshot.forecastIssuedAt, "2026-11-28T17:00:00+09:00");
+});

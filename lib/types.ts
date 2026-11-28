@@ -120,6 +120,8 @@ export interface WeatherProviderStatus {
   /** ISO timestamp of the data currently served, if any */
   lastUpdated: string | null;
   fromCache: boolean;
+  /** Fetch completion time for this snapshot, distinct from upstream timestamps. */
+  fetchedAt?: string;
   /** true when an expired cache entry is being served after an upstream failure. */
   stale?: boolean;
 }
@@ -127,6 +129,8 @@ export interface WeatherProviderStatus {
 /** Everything one provider knows right now. */
 export interface ProviderSnapshot {
   id: ProviderId;
+  /** Selected forecast issue, where published by the adapter. */
+  forecastIssuedAt?: string | null;
   status: WeatherProviderStatus;
   current: CurrentWeather | null;
   hourly: HourlyForecast[];

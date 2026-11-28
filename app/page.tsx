@@ -1,13 +1,12 @@
+import { pageMetadata } from "@/lib/siteMetadata";
 import LocalForecastExperience from "@/components/local/LocalForecastExperience";
 
-/**
- * The forecast is the site, so it is served at the root. It briefly lived
- * under a path named for the cinematic Seoul sky scene this grew out of; that
- * scene is retired, and the name outlived the thing it named.
- *
- * No page-level `metadata` export: the root layout already declares the same
- * title and description, and a second copy here could only drift from it.
- */
+export const metadata = pageMetadata(
+  "/",
+  "오늘비: 내 위치의 오늘·내일 비 예보",
+  "오늘·내일 비 예보를 여러 날씨 서비스와 비교합니다. 내일 예보는 관측소의 비교 기록이 충분할 때 서비스별 비중을 조정합니다.",
+);
+
 export default function HomePage() {
   return (
     <>

@@ -26,6 +26,8 @@ export interface HourlyProviderSeries {
   id: HourlyProviderId;
   name: string;
   status: "fresh" | "stale" | "unavailable";
+  fetchedAt?: string;
+  forecastIssuedAt?: string | null;
   hours: Record<number, HourlyReading>;
 }
 
@@ -75,6 +77,8 @@ export function buildHourlyComparison(snapshots: readonly ProviderSnapshot[], no
       id: snapshot.id,
       name: snapshot.status.name,
       status: snapshot.status.availability !== "ok" ? "unavailable" : snapshot.status.stale ? "stale" : "fresh",
+      ...(snapshot.status.fetchedAt ? { fetchedAt: snapshot.status.fetchedAt } : {}),
+      ...(snapshot.forecastIssuedAt !== undefined ? { forecastIssuedAt: snapshot.forecastIssuedAt } : {}),
       hours,
     }];
   });
