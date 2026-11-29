@@ -104,14 +104,19 @@ test("midnight announces dated older data and identifies a selected period that 
       today: { ...response.today, date: "2026-11-22" } } });
   });
   await page.goto(area);
-  await page.locator(".local-hourly-hit").first().click();
-  const action = page.getByRole("link", { name: "이 시간대의 예보 비교" });
+  const selected = page.locator(".local-hourly-hit[aria-pressed=true]");
+  await selected.focus();
+  const action = page.getByRole("link", { name: /예보 비교$/ });
   await expect(action).toHaveAttribute("href", `#compare=${Date.parse("2026-11-22T21:00:00+09:00")}`);
   await page.clock.runFor(2_001);
   const status = page.getByRole("status").filter({ hasText: "이전 응답입니다." });
   await expect(status).toContainText(/11월 22일.*11월 23일/);
-  await expect(page.getByRole("status").filter({ hasText: "선택했던 시간대는 현재 범위를 벗어났어요." })).toContainText("11월 23일 00:00–03:00");
+  await expect(page.getByRole("status").filter({ hasText: "선택했던 시간대가 범위를 벗어나" })).toContainText("11월 23일 00:00–03:00");
   await expect(action).toHaveAttribute("href", `#compare=${Date.parse("2026-11-23T00:00:00+09:00")}`);
+  await expect(selected).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(selected).toBeFocused();
+  await expect(selected).toBeInViewport();
   expect(requests).toBe(1);
 });
 
@@ -122,7 +127,7 @@ test("comparison metrics reflow below the hour when text is enlarged at 320 px",
   await page.goto(area);
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await page.locator(".local-hourly-hit").nth(2).click();
-  await page.getByRole("link", { name: "이 시간대의 예보 비교" }).click();
+  await page.getByRole("link", { name: /예보 비교$/ }).click();
   const table = page.getByRole("table").first();
   const row = table.getByRole("row").filter({ has: page.getByRole("cell", { name: /곳/ }) }).first();
   await expect(row.getByRole("cell")).toHaveCount(2);

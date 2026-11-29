@@ -75,9 +75,9 @@ test("station picker changes evidence while the original legal area and tile sur
     kind: "administrative-area", districtName: "부산진구", elevationM: null,
   }] } }));
   await page.goto(area);
-  await expect(page.locator(".local-strip-place")).toContainText("법정구역 대표 위치");
+  await expect(page.locator(".local-strip-details")).toContainText("법정구역 대표 위치");
   await page.locator(".local-hourly-hit").nth(2).click();
-  await page.getByRole("link", { name: "이 시간대의 예보 비교" }).click();
+  await page.getByRole("link", { name: /예보 비교$/ }).click();
   await expect(page.getByRole("heading", { name: "시간대별 예보 비교" })).toBeVisible();
   await page.goBack();
   const record = page.getByRole("link", { name: "관측소 채점 기록", exact: true });
@@ -91,7 +91,7 @@ test("station picker changes evidence while the original legal area and tile sur
   await expect(page).toHaveURL(/origin=/);
   await page.getByRole("link", { name: "← 선택한 위치의 예보로" }).click();
   await expect(page.locator(".local-strip-place")).toContainText("역삼1동");
-  await expect(page.locator(".local-strip-place")).toContainText("법정구역 대표 위치");
+  await expect(page.locator(".local-strip-details")).toContainText("법정구역 대표 위치");
   await expect(page.locator(".local-hourly-hit").nth(2)).toHaveAttribute("aria-pressed", "true");
   await expect(record).toBeFocused();
   expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(readingOffset, 0);
@@ -115,12 +115,12 @@ test("comparison conflict stays sourced when the 10 mm safeguard ends at noon", 
   });
   await page.goto(area);
   await expect(page.locator("#forecast-heading")).toHaveText("오늘 우산을 꼭 챙기세요");
-  await expect(page.locator(".local-answer-action")).toContainText("오늘 하루 예상 강수량 10 mm");
+  await expect(page.locator(".local-answer-action")).toContainText("오늘 예상 강수량 10 mm");
   await expect(page.locator(".local-answer-action")).toContainText("14:00–15:00에 비 가능성 · 평균 강수량 0.67 mm");
   await page.clock.runFor(4_002);
   await expect(page.locator("#forecast-heading")).toHaveText("오늘 비 예보가 엇갈려요");
-  await expect(page.locator(".local-answer-action")).toContainText("Open-Meteo 0%, 서비스 평균 40%");
-  await expect(page.locator(".local-answer-action")).not.toContainText("오늘 하루 예상 강수량");
+  await expect(page.locator(".local-answer")).toContainText("Open-Meteo 0%, 서비스 평균 40%");
+  await expect(page.locator(".local-answer-action")).not.toContainText("오늘 예상 강수량");
   expect(requests).toBe(1);
 });
 
