@@ -157,9 +157,12 @@ keeps the original cohort and dates and never overwrites existing captures.
 [Health run 34900117003](https://github.com/mhju0/raintoday/actions/runs/34900117003)
 received HTTP 200 with Visual Crossing missing. Health checks now confirm an
 incomplete forecast once after the provider failure-cache cooldown. They still
-require all five expected providers and a valid probability. Recovery is reported;
-a persistently incomplete forecast remains a failure. This does not change the
-forecast endpoint's fallback behavior or bypass its cache.
+require all five expected providers and a valid probability. They also require
+at least one aligned hourly chance and one complete three-hour amount total in
+the current ribbon window. Logs include coverage counts, hourly source freshness
+and the station-evidence reason. Intentional equal weighting or an ineligible
+station can pass. Database access and configuration faults fail the check.
+The script logs the first incomplete result before retrying and the final coverage after recovery.
 
 Credential-free [runner diagnostics](https://github.com/mhju0/raintoday/actions/runs/34972383553)
 reached ASOS with both Node 24 and IPv4 curl on three runners. These samples do not
@@ -257,9 +260,13 @@ changed the result. Treat the apihub forecast fallback as unavailable until a
 corresponding 활용신청 is approved.
 
 Pirate Weather allows 10,000 calls a month. Collection spends one per station per cohort
-run, 194 a day. The Morning Slot does not read Pirate Weather (`MORNING_SKIPPED_PROVIDERS`
-in `lib/performance/morning.ts`): a third run would bring the burn to about 9,000 in a
-31-day month, and a 429 faults every capture. Re-admitting it needs a paid tier first.
+run, 194 a day. The Morning and Evening Slots omit Pirate Weather
+(`MORNING_SKIPPED_PROVIDERS` in `lib/performance/morning.ts`). The health script
+counts the nominal 06:10 and 18:10 KST slots before the provider's header-based
+reset and adds the existing 1,000-call visitor reserve. Slots at reset belong to
+the next period. The forecast excludes delayed work, retries and visitor usage
+beyond the reserve, so it estimates runway from known scheduled work.
+[Pirate Weather quota headers](https://docs.pirateweather.net/en/latest/API/alerts-flags-errors/)
 
 Application limits are process-local. The Vercel firewall's **Dynamic request volume**
 rule answers `/api/` traffic above 150 requests per IP per 60 seconds with Deny (403); the

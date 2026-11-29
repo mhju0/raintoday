@@ -272,3 +272,24 @@ test("a band is captured as a band, and only where no amount is stated", async (
     [[null, { lowMm: 0, highMm: 1 }], [null, { lowMm: 50, highMm: null }], [2, null], [null, null]],
   );
 });
+
+test("both hourly collectors refuse a stale compared source but keep the Pirate Weather opt-out", async () => {
+  for (const [capture, stamp] of [
+    [captureStationMorningForecast, "2026-10-22T08:00:00+09:00"],
+    [captureStationEveningForecast, "2026-10-23T01:00:00+09:00"],
+  ] as const) {
+    const store = new InMemoryPerformanceStore();
+    const kma = snapshot("kma", [hour(stamp, 85)]);
+    const pirate = snapshot("pirate-weather", [], "error");
+    const openMeteo = snapshot("open-meteo", [hour(stamp, 10)]);
+    const input = { station, now: SEVEN_AM, store };
+    const refused = await capture({
+      ...input,
+      readForecasts: async () => [openMeteo, { ...kma, status: { ...kma.status, stale: true } }, pirate],
+    });
+    assert.equal(refused.status, "faulted");
+    assert.deepEqual(refused.faultedProviders.map((fault) => fault.provider), ["kma"]);
+    const recovered = await capture({ ...input, readForecasts: async () => [openMeteo, kma, pirate] });
+    assert.equal(recovered.status, "inserted");
+  }
+});

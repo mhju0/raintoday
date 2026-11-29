@@ -10,3 +10,6 @@
 
 /** Cache TTL for provider data — keeps us well inside free-tier limits. */
 export const CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** Maximum fetch age for a labeled hourly fallback. */
+export const MAX_HOURLY_FALLBACK_AGE_MS = 10 * 60 * 1000;

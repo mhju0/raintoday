@@ -7,7 +7,7 @@ import type {
   HourlyForecast,
 } from "../types";
 import { amountFromKmaPcp, amountRangeFromKmaPcp, conditionFromKma } from "./kma-mapping.ts";
-import { HOURLY_HORIZON_HOURS } from "./base.ts";
+import { HOURLY_HORIZON_HOURS, type NormalizedForecast } from "./base.ts";
 import { createWeatherProvider } from "./read.ts";
 
 /**
@@ -148,8 +148,8 @@ export class KmaError extends Error {
 }
 
 /** KST wall clock (UTC+9, no DST). Read components with getUTC* only. */
-function kstNow(): Date {
-  return new Date(Date.now() + 9 * 3600_000);
+function kstClock(at: number): Date {
+  return new Date(at + 9 * 3600_000);
 }
 
 function pad(n: number): string {
@@ -161,8 +161,8 @@ function ymd(d: Date): string {
 }
 
 /** 초단기실황 is published ~40 min past each hour. */
-function ncstBase(): { baseDate: string; baseTime: string } {
-  const t = kstNow();
+function ncstBase(at: number) {
+  const t = kstClock(at);
   if (t.getUTCMinutes() < 45) t.setUTCHours(t.getUTCHours() - 1);
   return { baseDate: ymd(t), baseTime: `${pad(t.getUTCHours())}00` };
 }
@@ -171,8 +171,8 @@ function ncstBase(): { baseDate: string; baseTime: string } {
  * 단기예보 is issued at 02,05,…,23 KST; allow a 70-minute publication margin.
  * `issuesBack` steps to an earlier issue, three hours apart.
  */
-function vilageBase(issuesBack = 0): { baseDate: string; baseTime: string } {
-  const t = kstNow();
+function vilageBase(at: number, issuesBack: number) {
+  const t = kstClock(at);
   t.setUTCMinutes(t.getUTCMinutes() - 70);
   const sinceIssue = (((t.getUTCHours() - 2) % 3) + 3) % 3;
   t.setUTCHours(t.getUTCHours() - sinceIssue - 3 * issuesBack);
@@ -227,22 +227,17 @@ const EARLIER_ISSUES_TRIED = 3;
  * while older ones are served normally, so an empty issue is read again from the
  * one before it, newest first.
  */
-async function callVilageForecast(location: ForecastLocation): Promise<KmaItem[]> {
+async function callVilageForecast(location: ForecastLocation, at: number) {
   for (let issuesBack = 0; issuesBack <= EARLIER_ISSUES_TRIED; issuesBack += 1) {
-    const items = await callShortTerm("getVilageFcst", vilageBase(issuesBack), location);
-    if (items.length > 0) return items;
+    const base = vilageBase(at, issuesBack);
+    const items = await callShortTerm("getVilageFcst", base, location);
+    if (items.length > 0) return { items, issuedAt: kstIso(base.baseDate, base.baseTime) };
   }
-  return [];
+  return { items: [], issuedAt: null };
 }
 
 function kstIso(yyyymmdd: string, hhmm: string): string {
   return `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}T${hhmm.slice(0, 2)}:${hhmm.slice(2, 4)}:00+09:00`;
-}
-
-interface Snapshot {
-  current: CurrentWeather;
-  hourly: HourlyForecast[];
-  daily: DailyForecast[];
 }
 
 const num = (v: string | undefined): number | null => {
@@ -250,10 +245,12 @@ const num = (v: string | undefined): number | null => {
   return v !== undefined && Number.isFinite(n) ? n : null;
 };
 
-async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
-  const [ncstItems, fcstItems] = await Promise.all([
-    callShortTerm("getUltraSrtNcst", ncstBase(), location),
-    callVilageForecast(location),
+async function fetchSnapshot(location: ForecastLocation): Promise<NormalizedForecast> {
+  const nowMs = Date.now();
+  const ncst = ncstBase(nowMs);
+  const [ncstItems, { items: fcstItems, issuedAt }] = await Promise.all([
+    callShortTerm("getUltraSrtNcst", ncst, location),
+    callVilageForecast(location, nowMs),
   ]);
 
   // --- hourly from 단기예보: pivot category rows into per-hour records ---
@@ -266,7 +263,6 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     byHour.set(key, slot);
   }
 
-  const nowMs = Date.now();
   const hourly: HourlyForecast[] = [...byHour.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, v]) => ({ key, v, time: kstIso(key.slice(0, 8), key.slice(8)) }))
@@ -320,7 +316,6 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     if (item.obsrValue !== undefined) obs[item.category] = item.obsrValue;
   }
   if (obs.T1H === undefined) throw new KmaError("error", "KMA: no observation data returned");
-  const ncst = ncstBase();
   const pty = Number(obs.PTY ?? 0);
   const current: CurrentWeather = {
     time: kstIso(ncst.baseDate, ncst.baseTime),
@@ -335,7 +330,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     condition: pty > 0 ? conditionFromKma(pty, 0) : (hourly[0]?.condition ?? "unknown"),
   };
 
-  return { current, hourly, daily };
+  return { current, hourly, daily, forecastIssuedAt: issuedAt };
 }
 
 export const kmaProvider = createWeatherProvider({
