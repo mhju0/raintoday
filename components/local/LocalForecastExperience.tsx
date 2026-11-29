@@ -1144,7 +1144,8 @@ function modernAnswer({ data, hourly, forecast }: {
     disagreement: current && disagreement && (
       <>
         {disagreement.start !== first?.start && <><span className="local-keep">{advisoryClock(disagreement.start)}–{advisoryClock(disagreement.end)}</span> · </>}
-        {primary} {hourlyProbabilityText(disagreement.primary)}, 서비스 평균 {hourlyProbabilityText(disagreement.chance)}.
+        {primary} {hourlyProbabilityText(disagreement.primary)}, 서비스 평균 {hourlyProbabilityText(disagreement.chance)}
+        {" ("}{disagreement.members.map(({ source }) => source.name).join(", ")}).
       </>
     ),
     coverage: remainingHours > 0 && comparedHours < remainingHours

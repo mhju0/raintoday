@@ -103,10 +103,14 @@ test("comparison conflict stays sourced when the 10 mm safeguard ends at noon", 
   const start = at("11:59:56");
   await page.clock.install({ time: at("11:59:54") });
   await page.clock.pauseAt(start);
-  const hourlyComparison = buildHourlyComparison(seoulHourlySnapshots.slice(0, 2), start);
+  const hourlyComparison = buildHourlyComparison(
+    seoulHourlySnapshots.filter(({ id }) => id !== "weather-api"),
+    start,
+  );
   const stamp = at("15:00:00").getTime();
   hourlyComparison.sources[0].hours = { [stamp]: { chance: 0, amount: 0 } };
   hourlyComparison.sources[1].hours = { [stamp]: { chance: 80, amount: 1.34 } };
+  hourlyComparison.sources[2].hours = { [stamp]: { chance: null, amount: 0.67 } };
   const today = { ...response.today, date: "2026-11-23", precipitationAmountMm: 10 };
   let requests = 0;
   await page.route("**/api/local-forecast", (route) => {
@@ -119,7 +123,10 @@ test("comparison conflict stays sourced when the 10 mm safeguard ends at noon", 
   await expect(page.locator(".local-answer-action")).toContainText("14:00–15:00에 비 가능성 · 평균 강수량 0.67 mm");
   await page.clock.runFor(4_002);
   await expect(page.locator("#forecast-heading")).toHaveText("오늘 비 예보가 엇갈려요");
-  await expect(page.locator(".local-answer")).toContainText("Open-Meteo 0%, 서비스 평균 40%");
+  await expect(page.locator(".local-answer")).toContainText(
+    "Open-Meteo 0%, 서비스 평균 40% (Open-Meteo, 기상청 단기예보 (KMA)).",
+  );
+  await expect(page.locator(".local-hourly-hit").first()).toHaveAccessibleName(/최고 확률 40%.*비 가능성/);
   await expect(page.locator(".local-answer-action")).not.toContainText("오늘 예상 강수량");
   expect(requests).toBe(1);
 });
