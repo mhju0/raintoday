@@ -75,7 +75,7 @@ for (const link of [".btd-crumb a", ".btd-foot-meta a"]) {
       await expect(recordTrigger).toBeFocused();
       await expect(slot).toHaveAttribute("aria-pressed", "true");
       await expect(page.locator("#forecast-compare")).toHaveAttribute("href", period!);
-      await expect(page.locator(".local-strip-place")).toContainText("법정구역 대표 위치");
+      await expect(page.locator(".local-strip-details")).toContainText("법정구역 대표 위치");
       const focus = await page.evaluate(() => ({
         ids: (window as Window & { forecastReturnFocus?: string[] }).forecastReturnFocus,
         top: scrollY,

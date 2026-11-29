@@ -13,7 +13,7 @@ function controls(page: Page) {
   return {
     panel,
     mode: page.getByRole("combobox", { name: "서비스별 예보 보기" }),
-    reveal: panel.getByRole("link", { name: "이 시간대의 예보 비교" }),
+    reveal: panel.getByRole("link", { name: /예보 비교$/ }),
     back: page.getByRole("link", { name: "← 예보로 돌아가기" }),
     tiles: panel.getByRole("list", { name: "연속된 3시간 구간 8개" }).getByRole("listitem"),
     table: page.getByRole("region", { name: "같은 시간대의 서비스 비교" }).getByRole("table"),
@@ -43,20 +43,16 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(tiles.nth(1).getByRole("button")).toHaveAccessibleName(/11월 23일 00:00–03:00, 최고 확률 0%, 강수량 0 mm/);
     await expect(tiles.last().getByRole("button")).toHaveAccessibleName(/18:00–21:00/);
     const scroller = panel.locator(".local-ribbon-scroll");
-    if (width < 1000) {
-      await expect(panel.getByText("옆으로 넘겨 다음 시간 보기")).toBeVisible();
-      expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    } else {
-      await expect(panel.getByText("옆으로 넘겨 다음 시간 보기")).toBeHidden();
-      expect(await scroller.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true);
-    }
+    await expect(panel.getByRole("button", { name: "앞 시간대" })).toBeDisabled();
+    await expect(panel.getByRole("button", { name: "다음 시간대" })).toBeVisible();
+    expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(width < 1000);
 
     await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
     await tiles.first().getByRole("button").focus();
     await page.keyboard.press("End");
     await expect(tiles.last().getByRole("button")).toBeFocused();
     expect(await scroller.evaluate((el) => Math.abs(el.scrollWidth - el.clientWidth - el.scrollLeft))).toBeLessThanOrEqual(2);
-    await expect(panel.getByText("앞 시간 보기")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "다음 시간대" })).toBeDisabled();
     await expect(panel.getByRole("status")).toContainText("최고 확률 72.5%");
     await page.keyboard.press("Home");
     await expect(tiles.first().getByRole("button")).toBeFocused();

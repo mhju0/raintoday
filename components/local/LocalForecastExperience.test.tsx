@@ -1050,7 +1050,7 @@ test("the location button reports that it is working", async () => {
   const busy = [...view.container.querySelectorAll("button")]
     .find((b) => b.textContent?.includes("위치 확인 중")) as HTMLButtonElement | undefined;
   assert.ok(busy, "a high-accuracy fix can take 12s; the button must not look idle");
-  assert.equal(busy?.disabled, true);
+  assert.equal(busy?.getAttribute("aria-disabled"), "true");
 
   await act(async () => {
     settle?.({

@@ -49,7 +49,7 @@ interface ForecastEntry {
   forecast: LocalForecastView;
   receivedAt: number;
   stored: boolean;
-  reading?: { top: number; focus: string; period: number | null };
+  reading?: { top: number; focus: string; period: number | null; ribbonLeft: number; locationDetailsOpen: boolean };
 }
 
 interface ForecastIntent {
@@ -331,6 +331,7 @@ export function LocationChooser({ onChoose, autoFocus = false, busy = false }: {
   const { query, results } = search;
   const [expanded, setExpanded] = useState(true);
   const [notice, setMessage] = useState<string | null>(null);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const [locating, setLocating] = useState(false);
   const listboxId = useId();
@@ -416,9 +417,10 @@ export function LocationChooser({ onChoose, autoFocus = false, busy = false }: {
   };
 
   const useCurrentLocation = () => {
-    setMessage(null);
+    if (locating) return;
+    setLocationNotice(null);
     if (!navigator.geolocation) {
-      setMessage("이 브라우저에서는 위치 기능을 사용할 수 없어요. 아래에서 지역을 고르거나 검색해 주세요.");
+      setLocationNotice("이 브라우저에서는 위치 기능을 사용할 수 없어요. 지역 이름을 검색해 주세요.");
       return;
     }
     // A high-accuracy fix can take the full 12s timeout. Without this the button
@@ -447,10 +449,12 @@ export function LocationChooser({ onChoose, autoFocus = false, busy = false }: {
         },
         });
       },
-      () => {
+      (error) => {
         if (fix !== fixGeneration.current) return;
         setLocating(false);
-        setMessage("위치를 확인하지 못했어요. 권한을 확인하거나 아래에서 지역을 골라 주세요.");
+        setLocationNotice(error.code === 1
+          ? "위치 권한이 꺼져 있어요. 지역 이름을 검색해 주세요."
+          : "위치를 확인하지 못했어요. 지역 이름을 검색해 주세요.");
       },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
     );
@@ -479,14 +483,15 @@ export function LocationChooser({ onChoose, autoFocus = false, busy = false }: {
           className="local-primary-button"
           type="button"
           onClick={useCurrentLocation}
-          disabled={locating}
+          aria-disabled={locating || undefined}
           aria-busy={locating}
         >
           <span className="local-button-icon"><LocationMark /></span>
           {locating ? "위치 확인 중…" : "내 위치로 보기"}
         </button>
 
-        <div className="local-divider"><span>또는 지역 직접 찾기</span></div>
+        {locationNotice && <p className="local-form-message local-location-notice" role="status">{locationNotice}</p>}
+        <div className="local-divider"><label htmlFor="location-search">대한민국 지역 검색</label></div>
 
         {/* The combobox and its popup share a positioning context so the result
             list can leave the flow. In the flow it resized the document on every
@@ -506,7 +511,6 @@ export function LocationChooser({ onChoose, autoFocus = false, busy = false }: {
             }
           }}
         >
-          <label htmlFor="location-search" className="sr-only">대한민국 지역 검색</label>
           <SearchMark />
           <input
             id="location-search"
@@ -1124,22 +1128,24 @@ function modernAnswer({ data, hourly, forecast }: {
   const averageWet = first && (first.chance ?? -1) >= RAIN_ONSET_PROBABILITY;
   const firstAmount = first && (averageWet ? first.amount : first.primaryAmount);
   return {
-    current,
     title,
-    note: current && (
+    note: current && (morning || first || dry) && (
       <>
-        {morning && <span>오늘 하루 예상 강수량 {forecastAmount(forecast.today!.precipitationAmountMm!)}입니다. </span>}
+        {morning && <span>오늘 예상 강수량 <span className="local-keep">{forecastAmount(forecast.today!.precipitationAmountMm!)}</span>입니다. </span>}
+        {dry && <>오늘 자정까지 남은 온전한 시간대의 예보를 비교했어요.{first && " "}</>}
         {first && <span>
           {wetToday ? "오늘" : formatDate(kstStamp(first.start).slice(0, 10))}{" "}
-          <b>{advisoryClock(first.start)}–{advisoryClock(first.end)}</b>에 비 가능성{firstAmount != null &&
-            ` · ${averageWet ? "평균 강수량" : `${primary} 강수량`} ${forecastAmount(firstAmount)}`}.
-        </span>}
-        {disagreement && <span>
-          {" "}{disagreement.start !== first?.start && <>{advisoryClock(disagreement.start)}–{advisoryClock(disagreement.end)} · </>}
-          {primary} {hourlyProbabilityText(disagreement.primary)},
-          {" "}서비스 평균 {hourlyProbabilityText(disagreement.chance)} ({disagreement.members.map(({ source }) => source.name).join(", ")}).
+          <span className="local-keep"><b>{advisoryClock(first.start)}–{advisoryClock(first.end)}</b>에</span> 비 가능성
+          {firstAmount != null && <> · {averageWet ? "평균 강수량" : `${primary} 강수량`} <span className="local-keep">{forecastAmount(firstAmount)}</span></>}.
         </span>}
         {!disagreement && primaryWet && primary && <span>{" "}{primary}의 남은 시간대 예보를 참고했습니다.</span>}
+      </>
+    ),
+    disagreement: current && disagreement && (
+      <>
+        {disagreement.start !== first?.start && <><span className="local-keep">{advisoryClock(disagreement.start)}–{advisoryClock(disagreement.end)}</span> · </>}
+        {primary} {hourlyProbabilityText(disagreement.primary)}, 서비스 평균 {hourlyProbabilityText(disagreement.chance)}
+        {" ("}{disagreement.members.map(({ source }) => source.name).join(", ")}).
       </>
     ),
     coverage: remainingHours > 0 && comparedHours < remainingHours
@@ -1151,7 +1157,7 @@ function forecastAmount(value: number): string {
   return value > 0 && value < 0.01 ? "0.01 mm 미만" : `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 }).format(value)} mm`;
 }
 
-function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRefresh, recordHref, onRecord, onCompare, onSelectPeriod, selectedPeriod, refreshFailed }: {
+function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRefresh, recordHref, onRecord, onCompare, onSelectPeriod, reading, refreshFailed }: {
   forecast: LocalForecastView;
   receivedAt: number;
   now: number;
@@ -1162,10 +1168,12 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   onRecord(event: MouseEvent<HTMLAnchorElement>): void;
   onCompare(event: MouseEvent<HTMLAnchorElement>, start: number): void;
   onSelectPeriod(start: number): void;
-  selectedPeriod: number | null;
+  reading: ForecastEntry["reading"];
   refreshFailed: boolean;
 }) {
   const locationDescription = describeForecastLocationSelection(selection);
+  const locationMeta = selection.kind === "area" || forecast.locationName === DEVICE_PLACEHOLDER_NAME
+    ? locationDescription.precision : `${locationDescription.source}\u00a0· ${locationDescription.precision}`;
   const learned = forecast.blendMode === "learned";
   // Seed influence is real influence, so the bars are shown — but it comes from
   // past archives, not from measured skill at this station, and must not be
@@ -1179,6 +1187,11 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   const comparison = forecast.hourlyComparison;
   const hourly = useHourlyRibbon(comparison, now);
   const answer = comparison && hourly ? modernAnswer({ data: comparison, hourly, forecast }) : null;
+  const observedAt = forecast.current && Date.parse(forecast.current.observedAt);
+  const currentConditions = forecast.current && <>
+    <span className="local-strip-temp">{Math.round(forecast.current.temperature)}°</span>
+    <span className="local-strip-meta">{CONDITION_LABELS_KO[forecast.current.condition]}</span>
+  </>;
   const currentDate = kstStamp(hourly?.viewedAt ?? Math.max(now, receivedAt)).slice(0, 10);
   const dateChanged = currentDate !== (comparison?.dates[0] ?? kstStamp(receivedAt).slice(0, 10));
   const laterOutlook = forecast.outlook.filter((reading) => reading.date !== forecast.targetDate);
@@ -1272,33 +1285,31 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
 
   return (
     <main className="local-dashboard">
-      <div className="local-strip">
+      <div className={answer ? "local-strip local-strip-compact" : "local-strip"}>
         <div className="local-strip-place">
           <span className="local-strip-pin" aria-hidden><LocationMark /></span>
           <b>{forecast.locationName}</b>
-          <span className="local-strip-meta">
-            {selection.kind === "area" || forecast.locationName === DEVICE_PLACEHOLDER_NAME
-              ? locationDescription.precision
-              : `${locationDescription.source}\u00a0· ${locationDescription.precision}`}
-          </span>
+          {!answer && <span className="local-strip-meta">{locationMeta}</span>}
         </div>
         <div className="local-strip-now">
-          {forecast.current && (
-            <>
-              <span className="local-strip-temp">{Math.round(forecast.current.temperature)}°</span>
-              <span className="local-strip-meta">
-                {CONDITION_LABELS_KO[forecast.current.condition]}
-              </span>
-              {answer && Number.isFinite(Date.parse(forecast.current.observedAt)) && <time className="local-strip-meta" dateTime={forecast.current.observedAt}>
-                관측 {kstStamp(Date.parse(forecast.current.observedAt)).replace("T", " ")} KST
-              </time>}
-            </>
-          )}
+          {!answer && currentConditions}
           <button type="button" id="forecast-switch" onClick={onReset}>위치 바꾸기</button>
         </div>
+        {answer && <details id="forecast-location-details" className="local-strip-details" open={reading?.locationDetailsOpen}>
+          <summary>{forecast.current ? "위치와 현재 기온" : "위치 상세"}</summary>
+          <div>
+            <span className="local-strip-meta">{locationMeta}</span>
+            {currentConditions}
+            {forecast.current?.sourceName && <span className="local-strip-meta">{forecast.current.sourceName}</span>}
+            {forecast.current && observedAt !== null && Number.isFinite(observedAt) &&
+              <time className="local-strip-meta" dateTime={forecast.current.observedAt}>
+                관측 {kstStamp(observedAt).replace("T", " ")} KST
+              </time>}
+          </div>
+        </details>}
       </div>
 
-      <section className="local-answer" aria-labelledby="forecast-heading">
+      <section className={answer ? "local-answer local-answer-compact" : "local-answer"} aria-labelledby="forecast-heading">
         <p className="local-kicker">{answer || dateChanged ? "오늘 자정까지 · 우산 안내" : "비 예보"}</p>
         <h1 id="forecast-heading" className={answer || dateChanged ? "local-advice-heading" : undefined} tabIndex={-1}>
           {dateChanged ? "오늘 우산 안내를 새로 확인하세요" : answer ? answer.title : timeline
@@ -1326,7 +1337,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <span>{timeline.threshold}% 이상인 시간대를 비 예상 구간으로 봅니다</span>
           </p>
         )}
-        {answer ? <p className="local-answer-action">{answer.note}</p> : !dateChanged && <p className="local-answer-action">
+        {answer ? answer.note && <p className="local-answer-action">{answer.note}</p> : !dateChanged && <p className="local-answer-action">
           {timeline
             ? umbrellaAdvice({ blocks, dayOffsets, threshold: timeline.threshold, run, endsTomorrow: runEndsTomorrow, today, beforeNoon: Number(kstStamp(now).slice(11, 13)) < 12 })
             : rainAction(
@@ -1338,6 +1349,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <> 이후 <span className="local-keep">{laterRun.startsTomorrow ? "내일 " : ""}{clockLabel(laterRun.startHour)}부터</span> 다시 비가 예상됩니다.</>
           )}
         </p>}
+        {answer?.disagreement && <p className="local-hourly-note">{answer.disagreement}</p>}
         {comparison && <p className="local-hourly-note">예보 응답 시각{" "}
           <time dateTime={new Date(comparison.asOf).toISOString()}>{kstStamp(comparison.asOf).replace("T", " ")} KST</time>
           {answer?.coverage && <> · {answer.coverage}</>}
@@ -1352,7 +1364,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
       </section>
 
       {comparison && hourly && <HourlyForecastComparison {...hourly}
-        onCompare={onCompare} onSelectPeriod={onSelectPeriod} selectedStart={selectedPeriod} />}
+        onCompare={onCompare} onSelectPeriod={onSelectPeriod} selectedStart={reading?.period ?? null} restoredScroll={reading?.ribbonLeft} />}
       {!hourly && timeline && (
         <section className="local-ribbon" aria-labelledby="ribbon-heading">
           <div className="local-ribbon-head">
@@ -1742,6 +1754,8 @@ export default function LocalForecastExperience() {
       top: focus ? window.scrollY : entry.reading?.top ?? 0,
       focus: focus ?? entry.reading?.focus ?? "forecast-compare",
       period: period ?? entry.reading?.period ?? null,
+      ribbonLeft: document.getElementById("hourly-ribbon-scroll")?.scrollLeft ?? entry.reading?.ribbonLeft ?? 0,
+      locationDetailsOpen: document.getElementById("forecast-location-details")?.hasAttribute("open") ?? false,
     } };
     rememberForecast(next);
     lastEntry.current = next;
@@ -1883,7 +1897,7 @@ export default function LocalForecastExperience() {
         <button
           type="button"
           onClick={() => returnToChooser(true, true)}
-          aria-label="처음으로 · 위치 다시 선택"
+          aria-label="오늘비 전국 로컬 예보 · 위치 다시 선택"
         >
           <span className="local-wordmark">오늘비</span>
           <small>전국 로컬 예보</small>
@@ -2018,7 +2032,7 @@ export default function LocalForecastExperience() {
             setDetailStart(start);
           }}
           onSelectPeriod={(start) => retainReading(state.entry.id, undefined, start)}
-          selectedPeriod={state.entry.reading?.period ?? null}
+          reading={state.entry.reading}
           refreshFailed={refreshFailed}
         />
       )}
