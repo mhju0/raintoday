@@ -1,3 +1,4 @@
+import { MAX_HOURLY_FALLBACK_AGE_MS } from "../providerCache.ts";
 import type { ProviderSnapshot } from "../types.ts";
 
 export const HOUR_MS = 3_600_000;
@@ -26,6 +27,8 @@ export interface HourlyProviderSeries {
   id: HourlyProviderId;
   name: string;
   status: "fresh" | "stale" | "unavailable";
+  fetchedAt?: string;
+  forecastIssuedAt?: string | null;
   hours: Record<number, HourlyReading>;
 }
 
@@ -33,6 +36,12 @@ export interface HourlyComparison {
   dates: [string, string];
   asOf: number;
   sources: HourlyProviderSeries[];
+}
+
+export function staleHourlyDeadline(source: HourlyProviderSeries): number | null {
+  if (source.status !== "stale" || !source.fetchedAt) return null;
+  const fetchedAt = Date.parse(source.fetchedAt);
+  return Number.isFinite(fetchedAt) ? fetchedAt + MAX_HOURLY_FALLBACK_AGE_MS : null;
 }
 
 export function kstStamp(at: number): string {
@@ -75,6 +84,8 @@ export function buildHourlyComparison(snapshots: readonly ProviderSnapshot[], no
       id: snapshot.id,
       name: snapshot.status.name,
       status: snapshot.status.availability !== "ok" ? "unavailable" : snapshot.status.stale ? "stale" : "fresh",
+      ...(snapshot.status.fetchedAt ? { fetchedAt: snapshot.status.fetchedAt } : {}),
+      ...(snapshot.forecastIssuedAt !== undefined ? { forecastIssuedAt: snapshot.forecastIssuedAt } : {}),
       hours,
     }];
   });

@@ -28,8 +28,8 @@ import { evaluateQuotaRunway } from "../lib/quotaRunway.ts";
 import { parseQuotaHeader } from "../lib/maintenance.ts";
 import { checkForecastResponse } from "../lib/serviceHealth.ts";
 
-/** Two scheduled cohorts a day, one call per station per cohort. */
-const DAILY_PIPELINE_BURN = FALLBACK_STATION_CATALOG.length * 2;
+/** One call per station in each scheduled daily cohort. */
+const CALLS_PER_COHORT = FALLBACK_STATION_CATALOG.length;
 /** Calls held back for visitor traffic beyond the pipeline's own projection. */
 const VISITOR_RESERVE = 1_000;
 /**
@@ -136,7 +136,7 @@ async function checkForecast(base: string): Promise<void> {
     record(
       "forecast",
       true,
-      `${result.providerCount} providers, ${result.probability.toFixed(0)}%${recovery} in ${ms}ms`,
+      `${result.providerCount} providers, ${result.probability.toFixed(0)}%${recovery} in ${ms}ms; ${result.diagnostics}`,
     );
   } catch (error) {
     record("forecast", false, `unreachable: ${(error as Error).message}`);
@@ -188,6 +188,7 @@ async function checkPirateWeatherQuota(): Promise<void> {
       `https://api.pirateweather.net/forecast/${encodeURIComponent(key)}` +
         `/${PROBE.latitude},${PROBE.longitude}?exclude=minutely,hourly,alerts`,
     );
+    const observedAt = new Date();
     const remaining = parseQuotaHeader(response.headers.get("ratelimit-remaining"));
     const reset = parseQuotaHeader(response.headers.get("ratelimit-reset"));
     const limit = parseQuotaHeader(response.headers.get("ratelimit-limit"));
@@ -198,13 +199,14 @@ async function checkPirateWeatherQuota(): Promise<void> {
     const runway = evaluateQuotaRunway({
       remaining,
       resetSeconds: reset,
-      dailyBurn: DAILY_PIPELINE_BURN,
+      observedAt,
+      callsPerCohort: CALLS_PER_COHORT,
       reserve: VISITOR_RESERVE,
     });
     const summary =
       `${remaining}/${limit ?? "?"} left, ` +
       `${runway.daysLeft.toFixed(1)}d to reset, need ${runway.needed} ` +
-      `(${DAILY_PIPELINE_BURN}/day + ${VISITOR_RESERVE} reserve)`;
+      `(${runway.scheduledCohorts} nominal cohorts × ${CALLS_PER_COHORT} + ${VISITOR_RESERVE} reserve)`;
     record(
       "pirate quota",
       runway.ok,

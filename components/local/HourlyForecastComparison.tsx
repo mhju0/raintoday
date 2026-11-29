@@ -10,6 +10,7 @@ import {
   hourlyRibbon,
   hourlySourceReading,
   kstStamp,
+  staleHourlyDeadline,
   type HourlyComparison,
   type HourlyProviderSeries,
   type HourlyRibbonBlock,
@@ -62,7 +63,7 @@ function periodAmount(block: HourlyRibbonBlock, explain = false) {
   return explain ? "합계 없음 · 일부 시간 미발표" : "일부 미발표";
 }
 
-export function useForecastClock(enabled: boolean) {
+export function useForecastClock(enabled: boolean, rawSources?: readonly HourlyProviderSeries[]) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!enabled) return;
@@ -74,7 +75,12 @@ export function useForecastClock(enabled: boolean) {
       setNow(time);
       // A whole interval starts at :00:00.000 and becomes partial just after.
       const offset = time % HOUR_MS;
-      timer = window.setTimeout(sync, offset === 0 ? 1 : HOUR_MS - offset);
+      let nextDelay = offset === 0 ? 1 : HOUR_MS - offset;
+      for (const source of rawSources ?? []) {
+        const deadline = staleHourlyDeadline(source);
+        if (deadline !== null && deadline > time) nextDelay = Math.min(nextDelay, deadline - time);
+      }
+      timer = window.setTimeout(sync, nextDelay);
     };
     sync();
     document.addEventListener("visibilitychange", sync);
@@ -84,7 +90,7 @@ export function useForecastClock(enabled: boolean) {
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("pageshow", sync);
     };
-  }, [enabled]);
+  }, [enabled, rawSources]);
   return now;
 }
 
@@ -315,7 +321,13 @@ export function ForecastComparisonDetail({ data, start, place, home, now, onRetu
   const [choice, setChoice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
-  const source = data?.sources.find(({ id }) => id === choice);
+  const viewedAt = hourly?.viewedAt ?? now;
+  const sources = data?.sources.map((source): HourlyProviderSeries => {
+    if (source.status !== "stale") return source;
+    const deadline = staleHourlyDeadline(source);
+    return deadline !== null && viewedAt < deadline ? source : { ...source, status: "unavailable" };
+  }) ?? [];
+  const source = sources.find(({ id }) => id === choice);
   return (
     <main className="local-dashboard local-hourly local-hourly-page" aria-labelledby="comparison-heading">
       <a className="local-compare-link" href={home} onClick={onReturn}>← 예보로 돌아가기</a>
@@ -329,14 +341,14 @@ export function ForecastComparisonDetail({ data, start, place, home, now, onRetu
             <p className="local-hourly-note">같은 한 시간의 최신 수치가 두 곳 이상이면 같은 비중으로 평균합니다. 지표마다 참여 서비스가 다를 수 있습니다.</p>
             <ComparisonRows data={data} block={block} source={undefined} />
           </section>
-          {data.sources.length > 0 && (
+          {sources.length > 0 && (
             <section className="local-hourly-detail" aria-label="서비스 원값">
               <h2>서비스 원값</h2>
               <label>
                 <span>서비스별 예보 보기</span>
                 <select value={choice} onChange={(event) => setChoice(event.target.value)}>
                   <option value="">서비스 선택</option>
-                  {data.sources.map(({ id, name, status }) => (
+                  {sources.map(({ id, name, status }) => (
                     <option key={id} value={id}>{name}{status === "stale" ? " · 이전 응답" : status === "unavailable" ? " · 응답 없음" : ""}</option>
                   ))}
                 </select>

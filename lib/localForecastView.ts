@@ -50,6 +50,7 @@ export interface LocalForecastSeedScore {
 
 export interface LocalForecastEvidenceView {
   status: LocalForecastEvidence["status"];
+  reason?: LocalForecastEvidence["reason"];
   statusLabel: string;
   proximity: EvidenceProximity | null;
   /** Null when no Station Match backs this forecast yet. */
@@ -309,6 +310,7 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
       })),
     evidence: {
       status: response.performance.status,
+      reason: response.performance.reason,
       statusLabel: response.performance.reason === "benchmark-regression" ? "성능 가중 중지" : STATUS_LABELS[response.performance.status],
       proximity: response.performance.station ? evidenceProximity(response.performance.station.distanceKm) : null,
       station: response.performance.station

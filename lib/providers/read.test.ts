@@ -32,7 +32,8 @@ const messages = {
   error: "error",
 };
 
-test("createWeatherProvider reads one cached generation with coherent data and status", async () => {
+test("createWeatherProvider reads one cached generation with coherent data and status", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-14T00:05:00Z") });
   clearCache();
   let calls = 0;
   const provider = createWeatherProvider({
@@ -60,7 +61,8 @@ test("createWeatherProvider reads one cached generation with coherent data and s
   assert.deepEqual(second.daily, daily);
 });
 
-test("createWeatherProvider isolates cached generations by forecast location", async () => {
+test("createWeatherProvider isolates cached generations by forecast location", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-14T00:05:00Z") });
   clearCache();
   let calls = 0;
   const provider = createWeatherProvider({
@@ -92,7 +94,8 @@ test("createWeatherProvider isolates cached generations by forecast location", a
   assert.equal(secondSeoul.status.fromCache, true);
 });
 
-test("createWeatherProvider keeps generation markers coherent across every view in one read", async () => {
+test("createWeatherProvider keeps generation markers coherent across every view in one read", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-14T01:05:00Z") });
   clearCache();
   let calls = 0;
   const provider = createWeatherProvider({
@@ -125,7 +128,8 @@ test("createWeatherProvider keeps generation markers coherent across every view 
   assert.equal(calls, 1);
 });
 
-test("createWeatherProvider keeps stale fallback status and weather from the same cached generation", async () => {
+test("createWeatherProvider keeps stale fallback status and weather from the same cached generation", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-14T00:05:00Z") });
   clearCache();
   let calls = 0;
   const provider = createWeatherProvider({
@@ -147,10 +151,13 @@ test("createWeatherProvider keeps stale fallback status and weather from the sam
   assert.equal(calls, 2);
   assert.equal(snapshot.status.availability, "ok");
   assert.equal(snapshot.status.message, "stale");
-  assert.equal(snapshot.status.lastUpdated, snapshot.current?.time);
+  assert.equal(snapshot.status.lastUpdated, null);
+  assert.equal(snapshot.current, null);
+  assert.equal(snapshot.status.fetchedAt, "2026-07-14T00:05:00.000Z");
   assert.equal(snapshot.status.fromCache, true);
   assert.equal(snapshot.status.stale, true);
-  assert.deepEqual(snapshot.daily, daily);
+  assert.deepEqual(snapshot.hourly, hourly);
+  assert.deepEqual(snapshot.daily, []);
 });
 
 test("createWeatherProvider returns needs-config without loading weather", async () => {
@@ -348,4 +355,50 @@ test("createWeatherProvider records the key-free cause of a failed read", async 
   assert.equal(snapshot.status.message, "error");
   assert.equal(snapshot.status.cause, "network ECONNRESET");
   assert.ok(!JSON.stringify(snapshot).includes("SECRET"));
+});
+
+test("a failed refresh crossing the fallback deadline exposes no expired weather and retains cooldown", async (t) => {
+  clearCache();
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(current.time) });
+  let calls = 0;
+  const provider = createWeatherProvider({
+    id: "open-meteo", name: "Open-Meteo", messages,
+    missingConfiguration: () => [],
+    ttlMs: 300_000,
+    load: async () => {
+      if (++calls === 2) {
+        t.mock.timers.tick(1);
+        throw new Error("offline");
+      }
+      return { current, hourly, daily };
+    },
+  });
+  await provider.read();
+  t.mock.timers.tick(599_999);
+  const expired = await provider.read();
+  assert.equal(expired.status.availability, "error");
+  assert.equal(expired.status.cause, "expired forecast cache");
+  assert.equal(expired.current, null);
+  assert.deepEqual(expired.daily, []);
+  assert.deepEqual(expired.hourly, []);
+  assert.equal((await provider.read()).status.cause, "expired forecast cache");
+  assert.equal(calls, 2);
+  t.mock.timers.tick(30_000);
+  assert.equal((await provider.read()).status.availability, "ok");
+  assert.equal(calls, 3);
+});
+
+test("a fresh forecast can carry an expired observation without losing its forecast data", async (t) => {
+  clearCache();
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-14T02:00:00Z") });
+  const provider = createWeatherProvider({
+    id: "open-meteo", name: "Open-Meteo", messages,
+    missingConfiguration: () => [], ttlMs: 300_000,
+    load: async () => ({ current, hourly, daily }),
+  });
+  const result = await provider.read();
+  assert.equal(result.current, null);
+  assert.deepEqual(result.daily, daily);
+  assert.deepEqual(result.hourly, hourly);
+  assert.equal(result.status.availability, "ok");
 });

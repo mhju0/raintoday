@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/siteMetadata";
 import Link from "next/link";
 import { RecordStationPicker } from "@/components/local/RecordStationPicker";
 import { buildBehindTheDataView, resolveRecordLocation, seoulTimestamp } from "@/lib/behindTheData";
 import { captureCohortAt, readRecordEvidence } from "@/lib/localForecast";
 import { evidenceProximity } from "@/lib/performance/stations";
 
-export const metadata: Metadata = {
-  title: "이 예보를 어떻게 채점하는가: 오늘비",
-  description:
-    "관측소의 예보 채점 기록과 서비스별 비중, 가중치를 적용하거나 중지하는 조건을 확인합니다.",
-};
+export const metadata = pageMetadata(
+  "/behind-the-data",
+  "이 예보를 어떻게 채점하는가: 오늘비",
+  "관측소의 예보 채점 기록과 서비스별 비중, 가중치를 적용하거나 중지하는 조건을 확인합니다.",
+);
 
 // Rendered per request, because the coordinate arrives in the query string. The
 // evidence read behind it is shared for ten minutes and the page states the age

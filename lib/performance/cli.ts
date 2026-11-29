@@ -183,6 +183,11 @@ export function manualEveningHourMismatch(argv: readonly string[], now: Date): s
   );
 }
 
+export const DAILY_CAPTURE_SLOT_MINUTES = {
+  "06": 6 * 60 + 10,
+  "18": 18 * 60 + 10,
+} as const satisfies Record<CaptureCohort, number>;
+
 /**
  * Crons fired ahead of their slot, with the KST minute of the day the slot opens.
  *
@@ -197,7 +202,7 @@ export function manualEveningHourMismatch(argv: readonly string[], now: Date): s
  * it does not wait. The Morning Slot does, because its value is the hour it was taken.
  */
 export const SCHEDULE_SLOT_OPENS: Readonly<Record<string, number>> = {
-  "40 3 * * *": 18 * 60 + 10,
+  "40 3 * * *": DAILY_CAPTURE_SLOT_MINUTES["18"],
   [MORNING_SCHEDULE]: MORNING_WINDOW_START_HOUR * 60,
   [EVENING_SCHEDULE]: EVENING_SLOT_OPENS_MINUTE,
 };

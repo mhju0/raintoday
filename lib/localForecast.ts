@@ -1,4 +1,5 @@
 import { buildHourlyComparison, type HourlyComparison } from "./forecast/hourlyComparison.ts";
+import { isFreshProvider } from "./providers/read.ts";
 import { selectComparedForecasts } from "./providers/selection.ts";
 import { cachedFetch } from "./cache.ts";
 import type { ForecastLocation } from "./location.ts";
@@ -58,12 +59,8 @@ export interface LocalForecastResponse {
   targetDate: string | null;
   captureCohort: CaptureCohort;
   /**
-   * Observed conditions now, taken from the first provider in registry order
-   * that is serving any. Availability is not gated on here: a stale last-good
-   * snapshot still carries real observed weather, and dropping it would leave
-   * the page emptier than the data warrants. Null when nobody has current
-   * weather — the page shows an honest gap rather than reusing the target-date
-   * blend, which describes tomorrow and not now.
+   * Current conditions from the first fresh provider in registry order.
+   * Null when no provider has current weather.
    */
   current: {
     temperature: number;
@@ -328,7 +325,7 @@ export async function readLocalForecast(
   const effectiveInfluence = blendPrecipitation(forecasts, operatingProfile).influence;
   const outlook = Array.from(
     new Set(
-      snapshots.flatMap((snapshot) => snapshot.daily.map((day) => day.date))
+      snapshots.filter(isFreshProvider).flatMap((snapshot) => snapshot.daily.map((day) => day.date))
         .filter((date) => date >= targetDate),
     ),
   )
@@ -347,8 +344,8 @@ export async function readLocalForecast(
     temperatureMin: null,
     condition: "unknown" as const,
   };
-  const currentSource = snapshots.find((snapshot) => snapshot.current !== null);
-  const hourlySource = snapshots.find((snapshot) => snapshot.hourly.length > 0);
+  const currentSource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.current !== null);
+  const hourlySource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.hourly.length > 0);
   // Equal weighting on purpose — see the `today` field docs.
   const today = buildForecastDay(koreanDate(now), snapshots, null);
   return {

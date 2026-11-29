@@ -16,6 +16,7 @@ export const HOURLY_HORIZON_HOURS = 30;
 
 /** One upstream response normalized into every forecast view consumers need. */
 export interface NormalizedForecast {
+  forecastIssuedAt?: string | null;
   current: CurrentWeather;
   hourly: HourlyForecast[];
   daily: DailyForecast[];

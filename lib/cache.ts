@@ -26,6 +26,7 @@ export interface CachedFetchOptions {
 export interface CachedResult<T> {
   value: T;
   ageMs: number;
+  storedAt: number;
   fromCache: boolean;
   /** true when the fetcher failed and we fell back to an expired entry */
   stale: boolean;
@@ -43,11 +44,11 @@ export async function cachedFetch<T>(
 
   if (entry && now - entry.storedAt < ttlMs) {
     touch(store, key, entry as CacheEntry<unknown>);
-    return { value: entry.value, ageMs: now - entry.storedAt, fromCache: true, stale: false };
+    return { value: entry.value, ageMs: now - entry.storedAt, storedAt: entry.storedAt, fromCache: true, stale: false };
   }
   if (entry?.retryAt && now < entry.retryAt) {
     touch(store, key, entry as CacheEntry<unknown>);
-    return { value: entry.value, ageMs: now - entry.storedAt, fromCache: true, stale: true };
+    return { value: entry.value, ageMs: now - entry.storedAt, storedAt: entry.storedAt, fromCache: true, stale: true };
   }
 
   const failure = failures.get(key);
@@ -62,15 +63,17 @@ export async function cachedFetch<T>(
   const refresh = (async (): Promise<CachedResult<T>> => {
     try {
       const value = await fetcher();
-      store.set(key, { value, storedAt: Date.now() });
+      const storedAt = Date.now();
+      store.set(key, { value, storedAt });
       failures.delete(key);
       enforceLimit(store);
-      return { value, ageMs: 0, fromCache: false, stale: false };
+      return { value, ageMs: 0, storedAt, fromCache: false, stale: false };
     } catch (err) {
       if (entry && options.staleIfError !== false) {
-        entry.retryAt = Date.now() + failureRetryMs;
+        const failedAt = Date.now();
+        entry.retryAt = failedAt + failureRetryMs;
         touch(store, key, entry as CacheEntry<unknown>);
-        return { value: entry.value, ageMs: now - entry.storedAt, fromCache: true, stale: true };
+        return { value: entry.value, ageMs: failedAt - entry.storedAt, storedAt: entry.storedAt, fromCache: true, stale: true };
       }
       store.delete(key);
       failures.set(key, { error: err, retryAt: Date.now() + failureRetryMs });
