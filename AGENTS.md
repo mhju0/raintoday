@@ -1,11 +1,16 @@
 # Repository essentials
 
+Execution: CLOUD-OK
+
+- For cloud browser checks, use headless Playwright in the cloud environment or the PR preview.
+- Create worktrees beside the main checkout so recursive lint and type checks stay within one worktree.
+
 - Maintenance scope is correctness, security, compatibility and operations. New product scope requires an explicit owner request. `README.md` is the public overview; `CONTEXT.md` is the domain glossary. For deployment, credentials, backups or incident response, read `docs/OPERATIONS.md`.
 
 - Resolve conflicting evidence in this order: source/tests → Git → `docs/DECISIONS.md` → `docs/ROADMAP.md` → `.memory/handoff.md`.
 - Use Node 24 (the CI version) and npm with `package-lock.json`.
 - Install: `npm ci`. Develop: `npm run dev`. Production: `npm run build`, then `npm start`.
-- Done means `scripts/check.sh` prints GATE: PASS; paste the last lines. `npm run typecheck` generates Next route types first, including in fresh worktrees. Targeted tests and browser/DB verification: `docs/VERIFYING.md`.
+- Verify a checkout with `scripts/check.sh --part verify` (includes browser tests). On local machines with the heavy-work wrapper, prefix browser checks with `~/.agents/bin/heavy browser --`. Run the full `scripts/check.sh` gate when `PERFORMANCE_STORE_CONTRACT_URL` points to a disposable database. Stop uses `scripts/check.sh --fast`. Report the command and its final GATE line. `npm run typecheck` generates Next route types first, including in fresh worktrees. Targeted tests and browser/DB verification: `docs/VERIFYING.md`.
 - Library tests execute TypeScript directly in Node; relative runtime imports in test-reachable `lib/` modules need explicit `.ts` extensions.
 
 <!-- BEGIN:nextjs-agent-rules -->
