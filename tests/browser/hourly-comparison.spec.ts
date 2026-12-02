@@ -147,9 +147,10 @@ test("threshold uses full precision and zero percent can still carry a tiny posi
   await expect(tiles.nth(4).getByRole("button")).toHaveAccessibleName(/<40%/);
   await expect(tiles.nth(4)).not.toHaveClass(/is-wet/);
   await expect(tiles.nth(5).getByRole("button")).toHaveAccessibleName(/최고 확률 0%, 강수량 <0.01 mm/);
-  await expect(tiles.nth(5).locator(".local-ribbon-track")).not.toHaveClass(/is-na/);
+  // A tiny positive amount still raises the water off the floor; nothing is drawn for the chance.
+  await expect(tiles.nth(5).locator(".rp-water")).toHaveAttribute("data-state", "value");
   await expect(tiles.nth(5).locator(".local-ribbon-bar")).toHaveCount(0);
-  await expect(tiles.last().locator(".local-ribbon-track")).toHaveClass(/is-na/);
+  await expect(tiles.last().locator(".rp-water")).toHaveAttribute("data-state", "none");
   await expect(tiles.last().getByRole("button")).toHaveAccessibleName(/최고 확률 미발표, 강수량 미발표/);
   await expect(panel.getByText("10:20", { exact: true })).toHaveCount(0);
 });

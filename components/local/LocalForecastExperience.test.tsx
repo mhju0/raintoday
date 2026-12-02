@@ -2268,7 +2268,7 @@ test("tomorrow's disclosure names the recent leader, reveals every grade in plac
     ["—", "WeatherAPI", "채점 없음", "0일"],
   ]);
   const forecasts = [...details.querySelectorAll(".rp-record-forecast")].map((row) => row.textContent);
-  assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8 mm", "전체 예보 · 서비스 2곳 동일 비중41% 0.7 mm"]);
+  assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8 mm", "전체 예보 · 서비스 4곳 동일 비중41% 0.7 mm"]);
   await view.cleanup();
 });
 

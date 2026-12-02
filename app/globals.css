@@ -124,7 +124,7 @@ body {
     --local-line: #d6e3e5;
     --local-line-2: #b9cdd0;
     --local-accent: #0a5f86;
-    --local-accent-deep: #8fc1d8;
+    --local-accent-deep: #4f8fb3;
     --local-amber: #855500;
     --local-amber-deep: #e5c88e;
     --local-mm: #1b8a72;
@@ -3471,7 +3471,6 @@ body {
 
 .rp-scroll .local-ribbon-hint {
   grid-row: 6;
-  display: block;
   padding: 0.15rem 0.5rem 0;
   font-size: var(--t-label);
   color: var(--local-muted);
@@ -3487,22 +3486,9 @@ body {
   color: var(--local-muted);
 }
 
-.rp-scroll .local-hourly-actions {
-  margin-block: 0.75rem 0;
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
 .rp-scroll .local-hourly-readout {
-  margin: 0;
+  margin: 0.75rem 0 0;
   font-size: var(--t-body);
-}
-
-.rp-scroll > .local-compare-link {
-  display: inline-block;
-  margin-block: 0.35rem 0.25rem;
-  min-block-size: 44px;
-  align-content: center;
 }
 
 /* Same-period named comparison, inline under the scroll. */
@@ -3844,6 +3830,11 @@ body {
 }
 
 @media (max-width: 40rem) {
+  .rp-scroll .local-ribbon-grid,
+  .rp-scroll .local-ribbon-grid.local-hourly-grid {
+    grid-template-rows: 1.25em auto 3.25rem auto auto auto;
+  }
+
   .rp-week-day {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.35rem 1rem;
@@ -3862,4 +3853,8 @@ body {
 .rp-scroll .local-hourly-steps {
   flex-wrap: nowrap;
   flex: none;
+}
+
+.rp-scroll .local-hourly-grid .local-ribbon-hint {
+  display: block;
 }

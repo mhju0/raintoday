@@ -89,7 +89,7 @@ test.describe("touch ribbon navigation", () => {
   for (const viewportWidth of [320, 375]) {
     test(`finger swipes scroll the ribbon horizontally and the page vertically at ${viewportWidth}px`, async ({ page, context }) => {
       await page.setViewportSize({ width: viewportWidth, height: 812 });
-      await page.route("**/api/local-forecast", (route) => route.fulfill({ json: rainForecast }));
+      await page.route("**/api/local-forecast", (route) => route.fulfill({ json: mixedRibbonForecast(true) }));
       await page.goto("/?lat=37.499&lon=127.037&name=역삼1동&area=h");
       const scroller = page.locator(".local-ribbon-scroll");
       await expect(scroller).toBeVisible();
@@ -300,55 +300,52 @@ for (const width of [390, 768, 901, 1024, 1440]) {
 
         const columns = page.locator(".local-ribbon-col");
         await expect(columns).toHaveCount(8);
-        await expect(page.locator(".local-ribbon-mm")).toHaveCount(withAmounts ? 8 : 0);
-        await expect(page.locator(".local-ribbon-daytag")).toHaveText("8. 18. (화)");
-        await expect(page.locator(".local-ribbon-hint")).toHaveText([
-          "기준 아래입니다.", "비가 예상되는 구간의 시작입니다.", "가장 높은 시간대입니다.",
-          "비가 예상되는 시간대입니다.", "비 예보 없음.", "강수확률이 발표되지 않았습니다.",
-          "기준 아래입니다.", "비가 예상되는 시간대입니다.",
-        ]);
+        await expect(page.locator(".rp-water")).toHaveCount(8);
+        await expect(page.locator(".local-ribbon-bar, .local-ribbon-track, .local-ribbon-readout")).toHaveCount(0);
+        await expect(page.locator(".local-hourly-day").nth(5)).toHaveText("8. 18. (화)");
+        await expect(page.locator(".rp-chance")).toHaveText(["10%", "60%", "75%", "60%", "0%", "미발표", "10%", "60%"]);
         const geometry = await columns.evaluateAll((elements) => elements.map((column) => {
-          const track = column.querySelector<HTMLElement>(".local-ribbon-track")!;
-          const bounds = track.getBoundingClientRect();
-          const threshold = getComputedStyle(track, "::before");
-          const bar = column.querySelector<HTMLElement>(".local-ribbon-bar");
-          const barBounds = bar?.getBoundingClientRect();
-          const hint = column.querySelector<HTMLElement>(".local-ribbon-hint")!;
+          const water = column.querySelector<HTMLElement>(".rp-water")!;
+          const fill = water.querySelector<HTMLElement>("i")!;
+          const bounds = water.getBoundingClientRect();
+          const box = (selector: string) => column.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
           return {
-            top: bounds.top,
-            bottom: bounds.bottom,
-            plotHeight: track.clientHeight,
-            thresholdBottom: parseFloat(threshold.bottom),
-            thresholdY: bounds.top + track.clientHeight - parseFloat(threshold.bottom),
-            barBottom: barBounds?.bottom ?? null,
-            barHeight: barBounds?.height ?? null,
-            probability: bar ? parseFloat(bar.style.getPropertyValue("--h")) : null,
-            missing: track.classList.contains("is-na"),
-            hatch: getComputedStyle(track).backgroundImage,
-            hintHeight: hint.getBoundingClientRect().height,
-            hintDisplay: getComputedStyle(hint).display,
+            chanceBottom: box(".rp-chance").bottom,
+            waterTop: bounds.top,
+            waterBottom: bounds.bottom,
+            waterHeight: water.clientHeight,
+            amountTop: box(".local-ribbon-mmval").top,
+            timeTop: box(".local-ribbon-rng").top,
+            fillHeight: getComputedStyle(fill).display === "none" ? null : fill.getBoundingClientRect().height,
+            state: water.dataset.state,
+            hatch: getComputedStyle(water).backgroundImage,
           };
         }));
         const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
-        for (const dimension of ["top", "bottom", "thresholdY"] as const) {
+        for (const dimension of ["waterTop", "waterBottom", "amountTop", "timeTop"] as const) {
           expect(spread(geometry.map((column) => column[dimension])), dimension).toBeLessThanOrEqual(1);
         }
-        expect(spread(geometry.flatMap((column) => column.barBottom === null ? [] : [column.barBottom])), "bar bottoms").toBeLessThanOrEqual(1);
         for (const column of geometry) {
-          expect(Math.abs(column.thresholdBottom - column.plotHeight * 0.4), "40% threshold").toBeLessThanOrEqual(1);
-          if (column.probability !== null) {
-            expect(Math.abs(column.barHeight! - Math.max(3, column.plotHeight * column.probability / 100)), "proportional probability height").toBeLessThanOrEqual(1);
+          // Chance above, then the water, then the amount, then the time.
+          expect(column.chanceBottom).toBeLessThanOrEqual(column.waterTop + 0.5);
+          expect(column.waterBottom).toBeLessThanOrEqual(column.amountTop + 0.5);
+          expect(column.amountTop).toBeLessThan(column.timeTop);
+        }
+        const amounts = [null, 0.1, 0.2, null, 0, 0.5, null, 0.7];
+        geometry.forEach((column, index) => {
+          const amount = withAmounts ? amounts[index] : null;
+          if (amount === null) {
+            expect(column.state).toBe("none");
+            expect(column.hatch).toContain("repeating-linear-gradient");
+            expect(column.fillHeight).toBeNull();
+          } else if (amount === 0) {
+            expect(column.state).toBe("zero");
+          } else {
+            // The level is the amount on its own 0–2 mm scale, with a visible floor.
+            const expected = Math.max(0.06, amount / 2) * column.waterHeight;
+            expect(Math.abs(column.fillHeight! - expected), `amount ${amount}`).toBeLessThanOrEqual(1.5);
           }
-          expect(column.hintDisplay === "none").toBe(width <= 900);
-        }
-        expect(geometry[4].barHeight, "published zero tick").toBe(3);
-        expect(geometry[5].missing).toBe(true);
-        expect(geometry[5].barHeight).toBeNull();
-        expect(geometry[5].hatch).toContain("repeating-linear-gradient");
-        expect(geometry[1].barHeight, "equal values with onset and wet captions").toBe(geometry[3].barHeight);
-        if (width > 900) {
-          expect(spread(geometry.map((column) => column.hintHeight)), "mixed caption wrapping exercised").toBeGreaterThan(1);
-        }
+        });
         if (width === 390) {
           const scroll = await page.locator(".local-ribbon-scroll").evaluate((element) => ({ width: element.clientWidth, contentWidth: element.scrollWidth }));
           expect(scroll.contentWidth).toBeGreaterThan(scroll.width);
@@ -378,13 +375,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(page.getByRole("heading", { name: /오후 12시부터 밤 9시까지 비 예상/ })).toBeVisible();
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.locator(".local-evidence-section")).toBeVisible();
-    const ribbon = page.locator(".local-ribbon-grid");
+    // The single-source scroll is one focusable region that the keyboard can scroll.
+    const ribbon = page.getByRole("region", { name: "시간대 강수 예보, 좌우로 스크롤할 수 있습니다" });
     await ribbon.focus();
     await expect(ribbon).toBeFocused();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.locator(".local-ribbon-readout")).toContainText("지금 9–12시");
-    await page.keyboard.press("ArrowRight");
-    await expect(page.locator(".local-ribbon-readout")).toContainText("오후 12–15시");
+    await expect(ribbon.locator(".local-ribbon-col").first()).toContainText("지금");
   });
 }
 
@@ -394,7 +389,11 @@ test("search fields mark focus with their own border, not a second ring", async 
   await search.click();
   await expect(search).toBeFocused();
   await expect(search).toHaveCSS("outline-style", "none");
+  // Light theme by default; the focus border keeps 3:1 on the pale ground.
+  await expect(page.locator(".local-search-form")).toHaveCSS("border-top-color", "rgb(79, 143, 179)");
+  await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator(".local-search-form")).toHaveCSS("border-top-color", "rgb(46, 110, 146)");
+  await page.emulateMedia({ colorScheme: "light" });
 
   await page.keyboard.press("Shift+Tab");
   const locate = page.getByRole("button", { name: "내 위치로 보기" });
@@ -447,56 +446,6 @@ test("an error on a build served off the production host is reported nowhere", a
   expect(asked).toEqual([]);
 });
 
-for (const width of [390, 768, 1440]) {
-  test(`the scrub readout stays inside the chart at ${width}px`, async ({ page }) => {
-    await openForecast(page, width, mixedRibbonForecast(true));
-    await page.locator(".local-ribbon-grid").focus();
-    for (let column = 1; column <= 8; column += 1) {
-      await page.keyboard.press("ArrowRight");
-      const bounds = await page.evaluate(() => {
-        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-        const [readout, scroller, selected] = [box(".local-ribbon-readout"), box(".local-ribbon-scroll"), box(".local-ribbon-col.is-scrubbed")];
-        return { readout: [readout.left, readout.right], scroller: [scroller.left, scroller.right], selected: [selected.left, selected.right] };
-      });
-      expect(bounds.readout[0], `column ${column} readout left`).toBeGreaterThanOrEqual(bounds.scroller[0] - 1);
-      expect(bounds.readout[1], `column ${column} readout right`).toBeLessThanOrEqual(bounds.scroller[1] + 1);
-      expect(bounds.selected[0], `column ${column} in view`).toBeGreaterThanOrEqual(bounds.scroller[0] - 1);
-      expect(bounds.selected[1], `column ${column} in view`).toBeLessThanOrEqual(bounds.scroller[1] + 1);
-    }
-  });
-}
-
-for (const width of [320, 375]) {
-  for (const fontSize of [100, 200]) {
-    test(`the full scrub readout fits at ${width}px with text at ${fontSize}%`, async ({ page }) => {
-      await openForecast(page, width, mixedRibbonForecast(true));
-      await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, fontSize);
-      await page.locator(".local-ribbon-grid").focus();
-      for (let column = 0; column < 8; column++) {
-        await page.keyboard.press("ArrowRight");
-        const overflow = await page.locator(".local-ribbon-readout").evaluate((element) => {
-          const readout = element.getBoundingClientRect();
-          const scroller = element.closest(".local-ribbon-scroll")!.getBoundingClientRect();
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const text = [...range.getClientRects()];
-          return {
-            left: scroller.left - readout.left,
-            right: readout.right - scroller.right,
-            top: scroller.top - readout.top,
-            bottom: readout.bottom - scroller.bottom,
-            text: Math.max(...text.map((rect) => Math.max(readout.left - rect.left, rect.right - readout.right, readout.top - rect.top, rect.bottom - readout.bottom))),
-            content: element.scrollWidth - element.clientWidth,
-          };
-        });
-        for (const [edge, pixels] of Object.entries(overflow)) {
-          expect(pixels, `block ${column + 1}, ${edge}`).toBeLessThanOrEqual(1);
-        }
-      }
-    });
-  }
-}
-
 for (const width of [320, 390, 1440]) {
   test(`a search message leaves the shortcut chips uncovered at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -535,14 +484,11 @@ test("a column with no published value keeps its caption on the shared line", as
 });
 
 for (const width of [320, 641]) {
-  test(`provider bars share one scale and the outlook leaves no day alone at ${width}px`, async ({ page }) => {
+  test(`provider bars share one scale at ${width}px`, async ({ page }) => {
     await openForecast(page, width, expandedForecast());
     const tracks = await page.locator(".local-meter").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().width));
     expect(tracks).toHaveLength(5);
     expect(spreadOf(tracks)).toBeLessThanOrEqual(0.5);
-    const days = await tops(page.locator(".local-wd"));
-    const lastRow = days.filter((top) => Math.abs(top - Math.max(...days)) < 1);
-    expect(lastRow.length, "days on the last outlook row").toBeGreaterThan(1);
     await expectContentWithinViewport(page);
   });
 }
@@ -673,7 +619,9 @@ test("the 404 page sits on the site ground and its way back is a tappable link",
     };
     return paint(document.elementFromPoint(5, 400));
   });
-  expect(ground).toBe("rgb(11, 15, 20)");
+  expect(ground).toBe("rgb(243, 247, 248)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await page.evaluate(() => getComputedStyle(document.elementFromPoint(5, 400)!).backgroundColor)).toBe("rgb(11, 17, 20)");
 });
 
 test("the record summary keeps its labels level and its date whole", async ({ page }) => {

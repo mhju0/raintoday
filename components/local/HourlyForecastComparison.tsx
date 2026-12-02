@@ -323,6 +323,16 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
         <h2 id="local-hourly-heading" className="local-ribbon-src">시간대별 강수 예보</h2>
         <span className="local-ribbon-note">{hasAverage ? "서비스 평균" : "평균 자료 부족"} · {day(blocks[0].start)} KST</span>
       </div>
+      <div className="local-hourly-actions">
+        <div className="local-hourly-steps" role="group" aria-label="시간대 이동">
+          <button type="button" aria-label="앞 시간대" aria-disabled={selectedIndex === 0}
+            onClick={() => { if (selectedIndex > 0) selectPeriod(selectedIndex - 1); }}>←</button>
+          <button type="button" aria-label="다음 시간대" aria-disabled={selectedIndex === blocks.length - 1}
+            onClick={() => { if (selectedIndex < blocks.length - 1) selectPeriod(selectedIndex + 1); }}>→</button>
+        </div>
+        <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
+          onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
+      </div>
       <p className="rp-legend">위 숫자는 강수확률, 물높이는 강수량만 나타냅니다 <span className="local-keep">(최고 {cap} mm)</span></p>
       <p id="local-hourly-keys" className="sr-only">좌우 화살표로 이동하고 Home과 End 키로 처음과 마지막 구간을 확인할 수 있습니다.</p>
       <div id="hourly-ribbon-scroll" ref={scroller} className="local-ribbon-scroll">
@@ -362,22 +372,12 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
           })}
         </ol>
       </div>
-      <div className="local-hourly-actions">
-        <div className="local-hourly-steps" role="group" aria-label="시간대 이동">
-          <button type="button" aria-label="앞 시간대" aria-disabled={selectedIndex === 0}
-            onClick={() => { if (selectedIndex > 0) selectPeriod(selectedIndex - 1); }}>←</button>
-          <button type="button" aria-label="다음 시간대" aria-disabled={selectedIndex === blocks.length - 1}
-            onClick={() => { if (selectedIndex < blocks.length - 1) selectPeriod(selectedIndex + 1); }}>→</button>
-        </div>
-        <p className="local-hourly-readout" role="status">
-          {selectionExpired && <>선택했던 시간대가 범위를 벗어나 지금 시간대를 표시합니다.{" "}</>}
-          <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
-          {selected.sum === null ? periodAmount(selected, true) : <span className="local-keep">{periodAmount(selected)}</span>}
-        </p>
-      </div>
+      <p className="local-hourly-readout" role="status">
+        {selectionExpired && <>선택했던 시간대가 범위를 벗어나 지금 시간대를 표시합니다.{" "}</>}
+        <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
+        {selected.sum === null ? periodAmount(selected, true) : <span className="local-keep">{periodAmount(selected)}</span>}
+      </p>
       {data && <PeriodProviders data={data} block={selected} label={periodLabel} />}
-      <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
-        onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
       <details className="local-hourly-all">
         <summary>시간대별 숫자를 읽는 법</summary>
         <p className="local-hourly-note">
