@@ -395,6 +395,8 @@ body {
   font-family: var(--font-geist-sans), var(--font-noto-kr), ui-sans-serif, system-ui, sans-serif;
   font-weight: 400;
   letter-spacing: normal;
+  /* The dd's mono word gap would swallow the spaces of this sans line. */
+  word-spacing: normal;
   font-size: var(--t-label);
   line-height: 1.5;
   color: var(--local-dim);

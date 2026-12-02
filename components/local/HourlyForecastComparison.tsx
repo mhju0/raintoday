@@ -17,7 +17,7 @@ import {
   type HourlyRibbonBlock,
   type HourlyRow,
 } from "@/lib/forecast/hourlyComparison";
-import { RAIN_ONSET_PROBABILITY } from "@/lib/localForecastView";
+import { providerDisplayName, RAIN_ONSET_PROBABILITY } from "@/lib/localForecastView";
 
 const number = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2, useGrouping: false });
 const exact = new Intl.NumberFormat("ko-KR", { maximumSignificantDigits: 5 });
@@ -231,8 +231,13 @@ function providerPeriodAmount(data: HourlyComparison, source: HourlyProviderSeri
 }
 
 /** The selected period's named provider values, beside the service average. */
-function PeriodProviders({ data, block, label }: { data: HourlyComparison; block: HourlyRibbonBlock; label: string }) {
-  const sources = data.sources;
+function PeriodProviders({ data, block, label, viewedAt }: { data: HourlyComparison; block: HourlyRibbonBlock; label: string; viewedAt: number }) {
+  // The same expiry the comparison page applies: a stale series past its deadline is no answer.
+  const sources = data.sources.map((source): HourlyProviderSeries => {
+    if (source.status !== "stale") return source;
+    const deadline = staleHourlyDeadline(source);
+    return deadline !== null && viewedAt < deadline ? source : { ...source, status: "unavailable" };
+  });
   if (sources.length === 0) return null;
   return (
     <div className="rp-compare" role="region" aria-label={`${label} 서비스별 예보`}>
@@ -253,7 +258,7 @@ function PeriodProviders({ data, block, label }: { data: HourlyComparison; block
             const amount = unavailable ? { text: "응답 없음", numeric: false } as ProviderPeriod : providerPeriodAmount(data, source, block);
             return (
               <tr key={source.id}>
-                <th scope="row">{source.name}{source.status === "stale" && <small>이전 응답 · 평균 제외</small>}</th>
+                <th scope="row">{providerDisplayName(source.id, source.name)}{source.status === "stale" && <small>이전 응답 · 평균 제외</small>}</th>
                 <td className={chance.numeric ? undefined : "is-na"}>{chance.text}{chance.note && <small>{chance.note}</small>}</td>
                 <td className={amount.numeric ? "rp-mm" : "is-na"}>{amount.text}{amount.note && <small>{amount.note}</small>}</td>
               </tr>
@@ -265,7 +270,7 @@ function PeriodProviders({ data, block, label }: { data: HourlyComparison; block
   );
 }
 
-export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSelectPeriod, selectedStart: initialStart, restoredScroll, data }: {
+export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSelectPeriod, selectedStart: initialStart, restoredScroll, data, viewedAt }: {
   blocks: HourlyRibbonBlock[];
   hasAverage: boolean;
   onCompare(event: MouseEvent<HTMLAnchorElement>, start: number): void;
@@ -273,6 +278,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
   selectedStart: number | null;
   restoredScroll?: number;
   data?: HourlyComparison;
+  viewedAt?: number;
 }) {
   const [selectedStart, setSelectedStart] = useState(initialStart ?? blocks[0].start);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -377,7 +383,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
         <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
         {selected.sum === null ? periodAmount(selected, true) : <span className="local-keep">{periodAmount(selected)}</span>}
       </p>
-      {data && <PeriodProviders data={data} block={selected} label={periodLabel} />}
+      {data && <PeriodProviders data={data} block={selected} label={periodLabel} viewedAt={viewedAt ?? data.asOf} />}
       <details className="local-hourly-all">
         <summary>시간대별 숫자를 읽는 법</summary>
         <p className="local-hourly-note">

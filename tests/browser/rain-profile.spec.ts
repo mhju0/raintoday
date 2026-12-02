@@ -18,7 +18,10 @@ async function open(page: Page, forecast: unknown) {
   await expect(page.locator(".local-dashboard")).toBeVisible();
 }
 
-/** WCAG contrast of an element's text against the first painted ground behind it. */
+/**
+ * WCAG contrast of an element's text against the first painted ground behind it.
+ * Callers poll it: some controls animate their colour for 160 ms after paint.
+ */
 function textContrast(page: Page, selector: string) {
   return page.locator(selector).first().evaluate((element) => {
     const parse = (value: string) => {
@@ -104,11 +107,60 @@ for (const colorScheme of ["light", "dark"] as const) {
         // Contrast of the type that carries the numbers, in this theme.
         for (const selector of [".rp-chance", ".local-hourly-mm:not(.is-quiet)", ".rp-record-kicker", ".rp-record-open",
           ".rp-grades td", ".rp-week strong", ".rp-week small", ".rp-legend", "#forecast-heading"]) {
-          expect(await textContrast(page, selector), selector).toBeGreaterThanOrEqual(4.5);
+          await expect.poll(() => textContrast(page, selector), selector).toBeGreaterThanOrEqual(4.5);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.screenshot({ path: testInfo.outputPath(`rain-profile-${colorScheme}-${viewport.name}.png`), fullPage: true });
         expect(errors).toEqual([]);
+      });
+
+      test("the chooser, loading frame, comparison page and evidence page wear the same theme", async ({ page }, testInfo) => {
+        const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}-${colorScheme}-${viewport.name}.png`), fullPage: true });
+        const ground = colorScheme === "light" ? "rgb(243, 247, 248)" : "rgb(11, 17, 20)";
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        await page.clock.setFixedTime(at);
+        await page.route("**/api/local-forecast", async (route) => { await held; await route.fulfill({ json: leader }); });
+
+        // Chooser.
+        await page.goto("/");
+        await expect(page.locator(".local-chooser")).toBeVisible();
+        expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(ground);
+        for (const selector of ["#location-heading", ".local-chooser-copy p", ".local-examples button", ".local-eyebrow"]) {
+          await expect.poll(() => textContrast(page, selector), `chooser ${selector}`).toBeGreaterThanOrEqual(4.5);
+        }
+        await shot("chooser");
+
+        // Loading: the overlay while the request is held.
+        await page.getByRole("button", { name: "서울", exact: true }).click();
+        await expect(page.locator(".local-loading")).toBeVisible();
+        for (const selector of [".local-loading-place", ".local-loading-lead", ".local-loading-names", "#forecast-cancel"]) {
+          await expect.poll(() => textContrast(page, selector), `loading ${selector}`).toBeGreaterThanOrEqual(4.5);
+        }
+        await shot("loading");
+        release();
+        await expect(page.locator(".local-dashboard")).toBeVisible();
+
+        // Modern path: every rainfall figure shares one format ("6.8 mm").
+        expect(await page.locator(".local-dashboard").innerText()).not.toMatch(/\dmm\b/);
+
+        // Comparison page.
+        await page.locator("#forecast-compare").click();
+        await expect(page.getByRole("heading", { name: "시간대별 예보 비교", exact: true })).toBeVisible();
+        for (const selector of ["#comparison-heading", ".local-hourly-table td", ".local-hourly-note"]) {
+          await expect.poll(() => textContrast(page, selector), `comparison ${selector}`).toBeGreaterThanOrEqual(4.5);
+        }
+        await shot("comparison");
+
+        // Evidence page, here without a database: the unavailable state.
+        await page.goto("/behind-the-data");
+        await expect(page.locator(".btd")).toBeVisible();
+        expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(ground);
+        for (const selector of [".btd h1", ".btd-lede", ".local-kicker", ".btd p"]) {
+          await expect.poll(() => textContrast(page, selector), `evidence ${selector}`).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        await shot("evidence");
       });
 
       test("recovers from a failed read and keeps the theme through loading", async ({ page }) => {
@@ -127,8 +179,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(retry).toBeVisible();
         const ground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         expect(ground).toBe(colorScheme === "light" ? "rgb(243, 247, 248)" : "rgb(11, 17, 20)");
-        expect(await textContrast(page, ".local-state-body")).toBeGreaterThanOrEqual(4.5);
-        expect(await textContrast(page, ".local-error-actions .is-primary")).toBeGreaterThanOrEqual(4.5);
+        await expect.poll(() => textContrast(page, ".local-state-body")).toBeGreaterThanOrEqual(4.5);
+        await expect.poll(() => textContrast(page, ".local-error-actions .is-primary")).toBeGreaterThanOrEqual(4.5);
         await retry.click();
         await expect(page.locator(".local-dashboard")).toHaveCount(0);
         release();

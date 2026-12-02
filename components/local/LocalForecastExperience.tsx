@@ -1187,12 +1187,14 @@ function percentText(value: number | null): string {
   return value === null ? "미발표" : `${Math.round(value)}%`;
 }
 
-function mmText(value: number | null): string {
-  return value === null ? "미발표" : forecastAmount(value);
+type MmFormat = (value: number) => string;
+
+function mmText(value: number | null, format: MmFormat = forecastAmount): string {
+  return value === null ? "미발표" : format(value);
 }
 
 /** Each provider's own numbers for a day, named beside the blend. */
-function DayMembers({ members, label }: { members: LocalForecastWeekDay["members"]; label: string }) {
+function DayMembers({ members, label, mm }: { members: LocalForecastWeekDay["members"]; label: string; mm: MmFormat }) {
   if (members.length === 0) return null;
   return (
     <ul className="rp-members" aria-label={`${label} 서비스별 예보`}>
@@ -1200,7 +1202,7 @@ function DayMembers({ members, label }: { members: LocalForecastWeekDay["members
         <li key={member.id}>
           <span className="rp-members-name">{member.name}</span>
           <span className={member.probability === null ? "is-na" : undefined}>{percentText(member.probability)}</span>
-          <span className={member.amountMm === null ? "is-na" : "rp-mm"}>{mmText(member.amountMm)}</span>
+          <span className={member.amountMm === null ? "is-na" : "rp-mm"}>{mmText(member.amountMm, mm)}</span>
         </li>
       ))}
     </ul>
@@ -1217,8 +1219,9 @@ function shortDate(date: string): string {
  * scored on matched days only. A leader is named only when one provider alone has
  * the lowest score; ties, too few days and no record each say so instead.
  */
-function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecord }: {
+function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecord, mm }: {
   record: LocalForecastRecentRecord;
+  mm: MmFormat;
   blend: { probability: number | null; amountMm: number | null };
   blendLabel: string;
   recordHref: string;
@@ -1257,7 +1260,7 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
           <tbody>
             {record.grades.map((grade) => (
               <tr key={grade.id} data-state={grade.state} className={grade.rank === 1 && record.status !== "insufficient" ? "is-first" : undefined}>
-                <td>{grade.rank === null ? (grade.state === "none" ? "없음" : "제외") : `${grade.rank}위`}</td>
+                <td>{grade.rank !== null ? `${grade.rank}위` : grade.state === "none" ? "없음" : record.status === "insufficient" ? "순위 없음" : "제외"}</td>
                 <th scope="row">{grade.name}</th>
                 <td>{grade.brierScore === null ? "채점 없음" : scoreFormat.format(grade.brierScore)}</td>
                 <td>
@@ -1275,13 +1278,13 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
             <p className="rp-record-forecast">
               <span>{record.leaderForecast.name}의 내일 예보</span>
               {record.leaderForecast.available
-                ? <><b>{percentText(record.leaderForecast.probability)}</b> <span className="rp-mm">{mmText(record.leaderForecast.amountMm)}</span></>
+                ? <><b>{percentText(record.leaderForecast.probability)}</b> <span className="rp-mm">{mmText(record.leaderForecast.amountMm, mm)}</span></>
                 : <b className="is-na">이번 응답에 없음</b>}
             </p>
           )}
           <p className="rp-record-forecast is-blend">
             <span>전체 예보 · {blendLabel}</span>
-            <b>{percentText(blend.probability)}</b> <span className="rp-mm">{mmText(blend.amountMm)}</span>
+            <b>{percentText(blend.probability)}</b> <span className="rp-mm">{mmText(blend.amountMm, mm)}</span>
           </p>
         </div>
         <p className="rp-note">이 순위는 최근 기록을 보여 드릴 뿐입니다. 내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다.</p>
@@ -1292,7 +1295,9 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
 }
 
 /** Seven days from today, built only from dates a provider published. */
-function WeekForecast({ week, dateChanged }: { week: LocalForecastWeekDay[]; dateChanged: boolean }) {
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[]; dateChanged: boolean; mm: MmFormat }) {
   if (week.length === 0) return null;
   return (
     <section className="rp-week" aria-labelledby="week-heading">
@@ -1304,7 +1309,8 @@ function WeekForecast({ week, dateChanged }: { week: LocalForecastWeekDay[]; dat
         {week.map((day) => (
           <li key={day.date} className="rp-week-day">
             <p className="rp-week-when">
-              <b>{day.label}</b> <time dateTime={day.date}>{day.dateLabel}</time>
+              {/* After midnight the response's 오늘 and 내일 are past; name the weekday instead. */}
+              <b>{dateChanged ? WEEKDAY_LABELS[new Date(`${day.date}T12:00:00+09:00`).getUTCDay()] : day.label}</b> <time dateTime={day.date}>{day.dateLabel}</time>
             </p>
             <p className="rp-week-chance">
               <span className="rp-label">강수확률</span>
@@ -1319,12 +1325,12 @@ function WeekForecast({ week, dateChanged }: { week: LocalForecastWeekDay[]; dat
             </p>
             <p className="rp-week-mm">
               <span className="rp-label">강수량</span>
-              <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{mmText(day.amountMm)}</strong>
+              <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{mmText(day.amountMm, mm)}</strong>
               <small>
                 {day.amountRange
                   ? day.amountRange.min === day.amountRange.max
-                    ? <>서비스 모두 {forecastAmount(day.amountRange.max)}</>
-                    : <>서비스 {forecastAmount(day.amountRange.min)}–{forecastAmount(day.amountRange.max)}</>
+                    ? <>서비스 모두 {mm(day.amountRange.max)}</>
+                    : <>서비스 {mm(day.amountRange.min)}–{mm(day.amountRange.max)}</>
                   : day.amountProviderCount === 1 ? "한 곳만 발표" : null}
               </small>
             </p>
@@ -1372,6 +1378,9 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   const comparison = forecast.hourlyComparison;
   const hourly = useHourlyRibbon(comparison, now);
   const answer = comparison && hourly ? modernAnswer({ data: comparison, hourly, forecast }) : null;
+  // One rainfall format per page: the modern answer writes "6.8 mm", the older
+  // single-source page "6.8mm". Every figure on the page follows the one in use.
+  const mm: MmFormat = answer ? forecastAmount : (value) => `${formatMm(value)}mm`;
   const observedAt = forecast.current && Date.parse(forecast.current.observedAt);
   const currentConditions = forecast.current && <>
     <span className="local-strip-temp">{Math.round(forecast.current.temperature)}°</span>
@@ -1488,7 +1497,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
         </div>}
       </section>
 
-      {comparison && hourly && <HourlyForecastComparison {...hourly} data={comparison}
+      {comparison && hourly && <HourlyForecastComparison {...hourly} data={comparison} viewedAt={hourly.viewedAt}
         onCompare={onCompare} onSelectPeriod={onSelectPeriod} selectedStart={reading?.period ?? null} restoredScroll={reading?.ribbonLeft} />}
       {!hourly && timeline && (
         <section className="local-ribbon rp-scroll" aria-labelledby="ribbon-heading">
@@ -1569,7 +1578,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <p className="local-day-why">
               이 날짜는 응답한 서비스의 예보를 <b>같은 비중으로 평균했습니다.</b>
             </p>
-            <DayMembers members={todayWeek?.members ?? []} label="오늘" />
+            <DayMembers members={todayWeek?.members ?? []} label="오늘" mm={mm} />
           </section>
         )}
 
@@ -1604,8 +1613,8 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                     inside the phrase before it, so no line starts with one. */}
                 {amountRange ? <>
                   <span className="local-amount-bound">{amountMeta(tomorrow.amountProviderCount, forecast.comparedProviderCount)}{"\u00a0·"}</span>{" "}
-                  <span className="local-amount-bound">많으면{"\u00a0"}{formatMm(amountRange.maxMm)}mm <span className="local-amount-last"><span className="local-amount-provider">({amountRange.maxName})</span>{"\u00a0·"}</span></span>{" "}
-                  <span className="local-amount-bound">적으면{"\u00a0"}{formatMm(amountRange.minMm)}mm <span className="local-amount-provider">({amountRange.minName})</span></span>
+                  <span className="local-amount-bound">많으면{"\u00a0"}{mm(amountRange.maxMm)} <span className="local-amount-last"><span className="local-amount-provider">({amountRange.maxName})</span>{"\u00a0·"}</span></span>{" "}
+                  <span className="local-amount-bound">적으면{"\u00a0"}{mm(amountRange.minMm)} <span className="local-amount-provider">({amountRange.minName})</span></span>
                 </> : amountMeta(tomorrow.amountProviderCount, forecast.comparedProviderCount)}
               </small>
             </p>
@@ -1621,7 +1630,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                 ? <>관측소 {forecast.evidence.station?.name ?? "근처 관측소"}의 <b>비교 기록 {forecast.evidence.benchmark?.sampleCount ?? forecast.evidence.comparisonSampleCount}건</b>을 반영했습니다.</>
                 : "응답한 서비스를 같은 비중으로 평균했습니다."}
           </p>
-          <DayMembers members={tomorrowWeek?.members ?? []} label="내일" />
+          <DayMembers members={tomorrowWeek?.members ?? []} label="내일" mm={mm} />
           {forecast.recentRecord && !dateChanged && (
             <RecentRecordDisclosure
               record={forecast.recentRecord}
@@ -1629,12 +1638,13 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               blendLabel={`서비스 ${forecast.comparedProviderCount}곳 ${weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}`}
               recordHref={recordHref}
               onRecord={onRecord}
+              mm={mm}
             />
           )}
         </section>
       </div>
 
-      <WeekForecast week={forecast.week ?? []} dateChanged={dateChanged} />
+      <WeekForecast week={forecast.week ?? []} dateChanged={dateChanged} mm={mm} />
 
       <div className="local-receipts">
       <p className="local-kicker">근거&nbsp;<span>: 이 숫자가 나온 방식</span></p>

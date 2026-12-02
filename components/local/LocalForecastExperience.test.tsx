@@ -2268,7 +2268,8 @@ test("tomorrow's disclosure names the recent leader, reveals every grade in plac
     ["없음", "WeatherAPI", "채점 없음", "0일"],
   ]);
   const forecasts = [...details.querySelectorAll(".rp-record-forecast")].map((row) => row.textContent);
-  assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8 mm", "전체 예보 · 서비스 4곳 동일 비중41% 0.7 mm"]);
+  // This payload has no hourly comparison, so the page keeps its older "0.7mm" format throughout.
+  assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8mm", "전체 예보 · 서비스 4곳 동일 비중41% 0.7mm"]);
   await view.cleanup();
 });
 
@@ -2313,11 +2314,11 @@ test("the week lists only published days with named sources and no daily grades"
   const week = view.container.querySelector("section[aria-labelledby='week-heading']")!;
   const days = [...week.querySelectorAll(".rp-week-day")];
   assert.equal(days.length, 2);
-  assert.match(days[0].textContent ?? "", /오늘 8월 17일강수확률85%서비스 80–90%강수량2.7 mm한 곳만 발표동일 비중 · Open-Meteo, 기상청/);
+  assert.match(days[0].textContent ?? "", /오늘 8월 17일강수확률85%서비스 80–90%강수량2.7mm한 곳만 발표동일 비중 · Open-Meteo, 기상청/);
   assert.match(days[1].textContent ?? "", /강수확률미발표/);
   assert.match(week.textContent ?? "", /서비스가 발표한 2일만 표시합니다/);
   assert.doesNotMatch(week.textContent ?? "", /위|점수|채점/, "daily grades never reach the week");
   const today = view.container.querySelector("section[aria-labelledby='today-heading']")!;
-  assert.deepEqual([...today.querySelectorAll(".rp-members li")].map((row) => row.textContent), ["Open-Meteo80%2.7 mm", "기상청90%미발표"]);
+  assert.deepEqual([...today.querySelectorAll(".rp-members li")].map((row) => row.textContent), ["Open-Meteo80%2.7mm", "기상청90%미발표"]);
   await view.cleanup();
 });

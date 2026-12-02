@@ -282,6 +282,11 @@ const PROVIDER_SHORT_NAMES: Readonly<Record<string, string>> = {
   "visual-crossing": "Visual Crossing",
 };
 
+/** The short display name every surface uses for a provider; the source name when unknown. */
+export function providerDisplayName(id: string, fallback: string): string {
+  return PROVIDER_SHORT_NAMES[id] ?? fallback;
+}
+
 const STATUS_LABELS: Record<LocalForecastEvidence["status"], string> = {
   active: "가중치 반영 중",
   collecting: "근거 수집 중",
