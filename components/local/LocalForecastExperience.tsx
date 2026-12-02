@@ -971,7 +971,7 @@ function formatRange(high: number | null, low: number | null): string {
  * printed over both numbers would claim a consensus the amount does not have.
  */
 function amountMeta(amountProviderCount: number, comparedProviderCount?: number): string {
-  if (amountProviderCount <= 0) return "양을 발표한 서비스 없음";
+  if (amountProviderCount <= 0) return "평균에 포함된 강수량 없음";
   return comparedProviderCount === undefined || amountProviderCount === comparedProviderCount
     ? `${amountProviderCount}곳 평균`
     : `${amountProviderCount}곳 평균\u00a0· 확률은 ${comparedProviderCount}곳`;
@@ -1194,6 +1194,11 @@ function mmText(value: number | null, format: MmFormat = forecastAmount): string
   return value === null ? "미발표" : format(value);
 }
 
+function blendAmountText(amount: number | null, day: LocalForecastWeekDay | undefined, mm: MmFormat): string {
+  if (amount === null && day?.members.some((member) => member.amountMm !== null)) return "평균 없음";
+  return mmText(amount, mm);
+}
+
 /** Each provider's own numbers for a day, named beside the blend. */
 function DayMembers({ members, label, mm }: { members: LocalForecastWeekDay["members"]; label: string; mm: MmFormat }) {
   if (members.length === 0) return null;
@@ -1287,12 +1292,12 @@ function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHr
           )}
           <p className="rp-record-forecast is-blend">
             <span>전체 예보 · {blendLabel}</span>
-            <b>{percentText(blend.probability)}</b> <span className="rp-mm">{mmText(blend.amountMm, mm)}</span>
+            <b>{percentText(blend.probability)}</b> <span className="rp-mm">{blend.amountMm === null ? "평균 없음" : mm(blend.amountMm)}</span>
           </p>
         </div>
         <p className="rp-note">
           이 순위는 최근 기록을 보여 드릴 뿐이며 비중을 바꾸지 않습니다.{" "}
-          {blendMode === "learned" ? "내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다."
+          {blend.probability === null ? "이번 응답에는 종합할 확률 예보가 없습니다." : blendMode === "learned" ? "내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다."
             : blendMode === "seed" ? "지금 내일 예보의 비중은 과거 모델 예보와 관측을 비교한 기록으로 정합니다."
             : "지금 내일 예보는 응답한 서비스를 같은 비중으로 평균합니다."}
         </p>
@@ -1334,7 +1339,7 @@ function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[];
             </p>
             <p className="rp-week-mm">
               <span className="rp-label">강수량</span>
-              <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{mmText(day.amountMm, mm)}</strong>
+              <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{blendAmountText(day.amountMm, day, mm)}</strong>
               <small>
                 {day.amountProviderCount > 0 && <>강수량 {day.amountProviderCount}곳{day.amountRange ? " · " : ""}</>}
                 {day.amountRange
@@ -1345,7 +1350,7 @@ function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[];
               </small>
             </p>
             <p className="rp-week-basis">
-              {day.weighting === "performance" ? "성능 가중" : day.weighting === "seed" ? "과거 기록 가중" : "동일 비중"}
+              {day.probability === null && day.amountMm === null ? "종합 예보 없음" : day.weighting === "performance" ? "성능 가중" : day.weighting === "seed" ? "과거 기록 가중" : "동일 비중"}
               {day.members.length > 0 && <> · {day.members.flatMap((member) => member.probability !== null ? [member.name]
                 : member.amountMm !== null ? [member.name + " 강수량 " + mm(member.amountMm)] : []).join(", ") || "발표 없음"}</>}
             </p>
@@ -1563,7 +1568,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               <h2 id="today-heading" className="local-day-when">
                 {dateChanged || (answer && today.date !== currentDate) ? "이전 예보" : "오늘"} <span>{formatDate(today.date)}</span>
               </h2>
-              <span className="local-tag">{today.probabilityProviderCount != null && `확률 ${today.probabilityProviderCount}곳 · `}동일 비중</span>
+              {today.precipitationProbability !== null && <span className="local-tag">{today.probabilityProviderCount != null && `확률 ${today.probabilityProviderCount}곳 · `}동일 비중</span>}
             </div>
             <div className="local-day-nums">
               <p className="local-day-value">
@@ -1575,7 +1580,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               <p className="local-day-mm">
                 <small className="local-day-metric-label">하루 강수량</small>
                 {today.precipitationAmountMm === null
-                  ? <b className="is-na">미발표</b>
+                  ? <b className="is-na">{blendAmountText(null, todayWeek, mm)}</b>
                   : <b>{answer ? forecastAmount(today.precipitationAmountMm) : `${formatMm(today.precipitationAmountMm)}mm`}</b>}
                 <small>{amountMeta(today.amountProviderCount, today.probabilityProviderCount)}</small>
               </p>
@@ -1588,7 +1593,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                 number is always a plain average — claiming otherwise would
                 assert an accuracy nothing has measured. */}
             <p className="local-day-why">
-              이 날짜는 응답한 서비스의 예보를 <b>같은 비중으로 평균했습니다.</b>
+              {today.precipitationProbability !== null ? <>이 날짜는 응답한 서비스의 예보를 <b>같은 비중으로 평균했습니다.</b></> : "종합할 확률 예보가 없습니다."}
             </p>
             <DayMembers members={todayWeek?.members ?? []} label="오늘" mm={mm} />
           </section>
@@ -1602,10 +1607,10 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <h2 id="tomorrow-heading" className="local-day-when">
               {dateChanged ? "응답 기준" : "내일"} <span>{formatDate(forecast.targetDate)}</span>
             </h2>
-            <span className={`local-tag${weighted ? " is-weighted" : ""}`}>
+            {forecast.comparedProviderCount > 0 && <span className={`local-tag${weighted ? " is-weighted" : ""}`}>
               {forecast.comparedProviderCount}개 서비스{" "}
               {weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}
-            </span>
+            </span>}
           </div>
           <div className="local-day-nums">
             <p className="local-day-value">
@@ -1617,7 +1622,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <p className="local-day-mm">
               <small className="local-day-metric-label">하루 강수량</small>
               {tomorrow.precipitationAmountMm === null
-                ? <b className="is-na">미발표</b>
+                ? <b className="is-na">{blendAmountText(null, tomorrowWeek, mm)}</b>
                 : <b>{answer ? forecastAmount(tomorrow.precipitationAmountMm) : `${formatMm(tomorrow.precipitationAmountMm)}mm`}</b>}
               <small>
                 {/* The extremes are named members, not percentiles — n≤4 cannot
@@ -1636,7 +1641,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <span>{CONDITION_LABELS_KO[tomorrow.condition]}</span>
           </p>
           <p className="local-day-why">
-            {seeded
+            {forecast.comparedProviderCount === 0 ? "종합할 확률 예보가 없습니다." : seeded
               ? "최근 비교 기록이 부족해 과거 모델 예보와 관측을 비교한 결과를 일부 반영했습니다."
               : learned
                 ? <>관측소 {forecast.evidence.station?.name ?? "근처 관측소"}의 <b>비교 기록 {forecast.evidence.benchmark?.sampleCount ?? forecast.evidence.comparisonSampleCount}건</b>을 반영했습니다.</>
@@ -1647,7 +1652,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <RecentRecordDisclosure
               record={forecast.recentRecord}
               blend={{ probability: tomorrow.precipitationProbability, amountMm: tomorrow.precipitationAmountMm }}
-              blendLabel={`서비스 ${forecast.comparedProviderCount}곳 ${weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}`}
+              blendLabel={forecast.comparedProviderCount === 0 ? "종합 예보 없음" : `서비스 ${forecast.comparedProviderCount}곳 ${weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}`}
               recordHref={recordHref}
               onRecord={onRecord}
               mm={mm}

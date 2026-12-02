@@ -2323,6 +2323,23 @@ test("the week lists only published days with named sources and no daily grades"
   await view.cleanup();
 });
 
+test("an amount-only day shows the provider reading and distinguishes it from an absent blend", async () => {
+  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+  const base = forecastPayload();
+  const view = await mountExperience(async () => Response.json(forecastPayload({
+    today: { ...base.today, precipitationProbability: null, probabilityProviderCount: 0,
+      precipitationAmountMm: null, amountProviderCount: 0,
+      members: [{ id: "kma", name: "기상청", probability: null, amountMm: 2.5 }] },
+  })));
+  for (const selector of ["section[aria-labelledby='today-heading']", ".rp-week-day"]) {
+    const text = view.container.querySelector(selector)?.textContent ?? "";
+    assert.match(text, /평균 없음/);
+    assert.match(text, /2\.5mm/);
+    assert.doesNotMatch(text, /양을 발표한 서비스 없음|동일 비중/);
+  }
+  await view.cleanup();
+});
+
 test("the disclosure states the weighting the blend actually uses, never a 60-day claim it is not under", async () => {
   for (const [blendMode, expected, absent] of [
     ["seed", /과거 모델 예보와 관측을 비교한 기록/, /60일/],

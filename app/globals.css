@@ -3646,8 +3646,14 @@ body {
   }
 
   .rp-week-day {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
     gap: 0.35rem 1rem;
+  }
+
+  .rp-week-chance,
+  .rp-week-mm {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
   }
 
   .rp-week-when,
