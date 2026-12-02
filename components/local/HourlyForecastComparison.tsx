@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { periodNameForHour } from "@/lib/forecast/blocks";
 import {
+  HOURLY_ALIGNMENT,
   HOUR_MS,
   hourlyComparisonEnd,
   hourlyExtremes,
@@ -179,13 +180,99 @@ function ComparisonRows({ data, block, source }: { data: HourlyComparison; block
   );
 }
 
-export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSelectPeriod, selectedStart: initialStart, restoredScroll }: {
+/** The waterline's height scale: the wettest period, never under 2 mm, so drizzle stays low. */
+export function waterlineCap(amounts: readonly (number | null)[]): number {
+  const values = amounts.filter((value): value is number => value !== null && Number.isFinite(value));
+  return values.length ? Math.max(2, Math.ceil(Math.max(...values))) : 2;
+}
+
+/**
+ * One period's water level. Height encodes the amount only; the chance is printed
+ * above as a number, never drawn. A missing amount is hatched, never a dry zero.
+ */
+export function Waterline({ amount, cap }: { amount: number | null; cap: number }) {
+  const state = amount === null ? "none" : amount === 0 ? "zero" : "value";
+  const fill = amount === null ? 0 : Math.max(amount > 0 ? 6 : 0, Math.min(100, (amount / cap) * 100));
+  return (
+    <span className="rp-water" data-state={state} aria-hidden="true" style={{ "--fill": `${fill}%` } as CSSProperties}>
+      <i />
+    </span>
+  );
+}
+
+type ProviderPeriod = { text: string; note?: string; numeric: boolean };
+
+/** One provider's own chance for a period: the highest aligned hour still ahead. */
+function providerPeriodChance(data: HourlyComparison, source: HourlyProviderSeries, block: HourlyRibbonBlock): ProviderPeriod {
+  if (!HOURLY_ALIGNMENT[source.id].chance) return { text: "시각 기준 다름", note: "비교 화면에서 원래 시각으로 확인", numeric: false };
+  const hours = block.hours.filter((row) => row.state === "complete");
+  if (hours.length === 0) return { text: "지난 시간", numeric: false };
+  const values = hours.map((row) => hourlySourceReading(data, source, row.start, "chance")?.value ?? null);
+  const numbers = values.filter((value): value is number => typeof value === "number");
+  if (numbers.length === 0) return { text: values.includes("invalid") ? "값 확인 불가" : "미발표", numeric: false };
+  return {
+    text: probability(Math.max(...numbers)),
+    note: numbers.length < hours.length ? `${numbers.length}/${hours.length}시간` : undefined,
+    numeric: true,
+  };
+}
+
+/** One provider's own amount for a period: a sum only when all three hours are numbers. */
+function providerPeriodAmount(data: HourlyComparison, source: HourlyProviderSeries, block: HourlyRibbonBlock): ProviderPeriod {
+  if (!HOURLY_ALIGNMENT[source.id].amount) return { text: "시각 기준 다름", note: "비교 화면에서 원래 시각으로 확인", numeric: false };
+  if (block.completeHours < 3) return { text: "합계 없음", note: "온전한 3시간 필요", numeric: false };
+  const values = block.hours.map((row) => hourlySourceReading(data, source, row.start, "amount")?.value ?? null);
+  if (values.every((value) => typeof value === "number")) {
+    return { text: amountText((values as number[]).reduce((sum, value) => sum + value, 0)), numeric: true };
+  }
+  if (values.some((value) => value !== null && typeof value === "object")) return { text: "구간 예보", note: "합산하지 않음", numeric: false };
+  if (values.every((value) => value === null)) return { text: "미발표", numeric: false };
+  return { text: "합계 없음", note: "일부 시간 미발표", numeric: false };
+}
+
+/** The selected period's named provider values, beside the service average. */
+function PeriodProviders({ data, block, label }: { data: HourlyComparison; block: HourlyRibbonBlock; label: string }) {
+  const sources = data.sources;
+  if (sources.length === 0) return null;
+  return (
+    <div className="rp-compare" role="region" aria-label={`${label} 서비스별 예보`}>
+      <table>
+        <caption>{label} · 서비스별 예보</caption>
+        <thead>
+          <tr><th scope="col">서비스</th><th scope="col">강수확률</th><th scope="col">강수량</th></tr>
+        </thead>
+        <tbody>
+          <tr className="rp-compare-average">
+            <th scope="row">서비스 평균</th>
+            <td>{probability(block.peak)}</td>
+            <td>{periodAmount(block)}</td>
+          </tr>
+          {sources.map((source) => {
+            const unavailable = source.status === "unavailable";
+            const chance = unavailable ? { text: "응답 없음", numeric: false } as ProviderPeriod : providerPeriodChance(data, source, block);
+            const amount = unavailable ? { text: "응답 없음", numeric: false } as ProviderPeriod : providerPeriodAmount(data, source, block);
+            return (
+              <tr key={source.id}>
+                <th scope="row">{source.name}{source.status === "stale" && <small>이전 응답 · 평균 제외</small>}</th>
+                <td className={chance.numeric ? undefined : "is-na"}>{chance.text}{chance.note && <small>{chance.note}</small>}</td>
+                <td className={amount.numeric ? "rp-mm" : "is-na"}>{amount.text}{amount.note && <small>{amount.note}</small>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSelectPeriod, selectedStart: initialStart, restoredScroll, data }: {
   blocks: HourlyRibbonBlock[];
   hasAverage: boolean;
   onCompare(event: MouseEvent<HTMLAnchorElement>, start: number): void;
   onSelectPeriod(start: number): void;
   selectedStart: number | null;
   restoredScroll?: number;
+  data?: HourlyComparison;
 }) {
   const [selectedStart, setSelectedStart] = useState(initialStart ?? blocks[0].start);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -196,6 +283,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
   const selectedIndex = Math.max(0, matchingIndex);
   const selected = blocks[selectedIndex];
   const periodLabel = `${day(selected.start)} ${rangeLabel(selected.start, selected.end)}`;
+  const cap = waterlineCap(blocks.map((block) => block.sum));
 
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollLeft = restoredScroll ?? 0;
@@ -230,25 +318,16 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
   }
 
   return (
-    <section className="local-ribbon local-hourly" aria-labelledby="local-hourly-heading" >
+    <section className="local-ribbon local-hourly rp-scroll" aria-labelledby="local-hourly-heading" >
       <div className="local-ribbon-head">
-        <h2 id="local-hourly-heading" className="local-ribbon-src"><i aria-hidden />시간대별 강수 예보</h2>
+        <h2 id="local-hourly-heading" className="local-ribbon-src">시간대별 강수 예보</h2>
         <span className="local-ribbon-note">{hasAverage ? "서비스 평균" : "평균 자료 부족"} · {day(blocks[0].start)} KST</span>
       </div>
-      <div className="local-hourly-actions">
-        <div className="local-hourly-steps" role="group" aria-label="시간대 이동">
-          <button type="button" aria-label="앞 시간대" aria-disabled={selectedIndex === 0}
-            onClick={() => { if (selectedIndex > 0) selectPeriod(selectedIndex - 1); }}>←</button>
-          <button type="button" aria-label="다음 시간대" aria-disabled={selectedIndex === blocks.length - 1}
-            onClick={() => { if (selectedIndex < blocks.length - 1) selectPeriod(selectedIndex + 1); }}>→</button>
-        </div>
-        <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
-          onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
-      </div>
+      <p className="rp-legend">위 숫자는 강수확률, 물높이는 강수량만 나타냅니다 <span className="local-keep">(최고 {cap} mm)</span></p>
       <p id="local-hourly-keys" className="sr-only">좌우 화살표로 이동하고 Home과 End 키로 처음과 마지막 구간을 확인할 수 있습니다.</p>
       <div id="hourly-ribbon-scroll" ref={scroller} className="local-ribbon-scroll">
         <ol className="local-ribbon-grid local-hourly-grid" role="list" aria-label="연속된 3시간 구간 8개" aria-describedby="local-hourly-keys"
-          style={{ "--cols": 8, "--threshold": `${RAIN_ONSET_PROBABILITY}%` } as CSSProperties}>
+          style={{ "--cols": 8 } as CSSProperties}>
           {blocks.map((block, index) => {
             const { start, end, peak, chanceHours, completeHours } = block;
             const startHour = Number(clock(start).slice(0, 2));
@@ -265,20 +344,14 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
               <li key={start} className={`local-ribbon-col${isWet ? " is-wet" : ""}${daybreak ? " is-daybreak" : ""}${inspected ? " is-scrubbed" : ""}`}
                 aria-current={index === 0 ? "time" : undefined}>
                 <span className="local-hourly-day" aria-hidden="true">{daybreak ? day(start) : ""}</span>
+                <strong className={`local-ribbon-val rp-chance${peak === null ? " is-na" : ""}`} aria-hidden="true">{probability(peak)}</strong>
+                <Waterline amount={block.sum} cap={cap} />
+                <span className={`local-hourly-mm${block.sum === null ? " is-quiet" : ""}${block.sum !== null ? " local-keep" : ""}`} aria-hidden="true">{periodAmount(block)}</span>
                 <span className="local-ribbon-chead" aria-hidden="true">
                   <span className="local-ribbon-per">{label}</span>
                   <b className="local-ribbon-rng">{rangeLabel(start, end)}</b>
                 </span>
-                <span className="local-ribbon-cfoot" aria-hidden="true">
-                  <strong className={`local-ribbon-val${peak === null || peak === 0 ? " is-na" : ""}`}>{probability(peak)}</strong>
-                  <span className={`local-hourly-mm${block.sum === null || block.sum === 0 ? " is-quiet" : ""}${block.sum !== null ? " local-keep" : ""}`}>{periodAmount(block)}</span>
-                  {isWet && <small className="local-hourly-wet">비 가능성</small>}
-                  {qualifier && <small className="local-ribbon-hint">{qualifier}</small>}
-                </span>
-                <span className={`local-ribbon-track${peak === null ? " is-na" : ""}`} aria-hidden="true">
-                  {index === 0 && <span className="local-ribbon-rule">{RAIN_ONSET_PROBABILITY}%</span>}
-                  {peak !== null && peak > 0 && <span className="local-ribbon-bar" style={{ "--h": `${peak}%` } as CSSProperties} />}
-                </span>
+                {qualifier && <small className="local-ribbon-hint" aria-hidden="true">{qualifier}</small>}
                 <button type="button" ref={(element) => { buttons.current[index] = element; }} className="local-hourly-hit"
                   aria-label={accessible} aria-pressed={inspected} tabIndex={index === selectedIndex ? 0 : -1}
                   onFocus={() => { focusedStart.current = start; }}
@@ -289,18 +362,29 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
           })}
         </ol>
       </div>
-      <p className="local-hourly-readout" role="status">
-        {selectionExpired && <>선택했던 시간대가 범위를 벗어나 지금 시간대를 표시합니다.{" "}</>}
-        <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
-        {selected.sum === null ? periodAmount(selected, true) : <span className="local-keep">{periodAmount(selected)}</span>}
-      </p>
+      <div className="local-hourly-actions">
+        <div className="local-hourly-steps" role="group" aria-label="시간대 이동">
+          <button type="button" aria-label="앞 시간대" aria-disabled={selectedIndex === 0}
+            onClick={() => { if (selectedIndex > 0) selectPeriod(selectedIndex - 1); }}>←</button>
+          <button type="button" aria-label="다음 시간대" aria-disabled={selectedIndex === blocks.length - 1}
+            onClick={() => { if (selectedIndex < blocks.length - 1) selectPeriod(selectedIndex + 1); }}>→</button>
+        </div>
+        <p className="local-hourly-readout" role="status">
+          {selectionExpired && <>선택했던 시간대가 범위를 벗어나 지금 시간대를 표시합니다.{" "}</>}
+          <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
+          {selected.sum === null ? periodAmount(selected, true) : <span className="local-keep">{periodAmount(selected)}</span>}
+        </p>
+      </div>
+      {data && <PeriodProviders data={data} block={selected} label={periodLabel} />}
+      <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
+        onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
       <details className="local-hourly-all">
         <summary>시간대별 숫자를 읽는 법</summary>
         <p className="local-hourly-note">
           확률은 각 구간의 시간별 서비스 평균 중 최고값입니다. <b>{RAIN_ONSET_PROBABILITY}% 이상</b>이면 비 가능성을 표시합니다.
         </p>
         <p className="local-hourly-note">
-          강수량은 온전한 세 시간의 평균값이 모두 있을 때 합산합니다. 지난 시간과 진행 중인 시간은 평균에서 제외합니다.
+          물높이와 강수량은 온전한 세 시간의 평균값이 모두 있을 때 합산합니다. 빗금은 합계가 없는 구간입니다. 지난 시간과 진행 중인 시간은 평균에서 제외합니다.
           {!hasAverage && " 같은 시간에 두 곳 이상 발표한 수치가 있어야 평균을 표시합니다."}
         </p>
       </details>
