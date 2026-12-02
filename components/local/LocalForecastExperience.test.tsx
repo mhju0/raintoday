@@ -2265,7 +2265,7 @@ test("tomorrow's disclosure names the recent leader, reveals every grade in plac
     ["1위", "Pirate Weather", "0.0046", "7일"],
     ["2위", "Open-Meteo", "0.0743", "7일"],
     ["제외", "Visual Crossing", "0.000", "2일 날짜가 달라 순위 제외"],
-    ["—", "WeatherAPI", "채점 없음", "0일"],
+    ["없음", "WeatherAPI", "채점 없음", "0일"],
   ]);
   const forecasts = [...details.querySelectorAll(".rp-record-forecast")].map((row) => row.textContent);
   assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8 mm", "전체 예보 · 서비스 4곳 동일 비중41% 0.7 mm"]);

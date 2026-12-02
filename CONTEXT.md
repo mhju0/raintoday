@@ -71,6 +71,10 @@ _Avoid_: Missing provider, provider outage, skipped source
 The cohort-specific provider metrics, evidence state, effective weights, prospective benchmark, and any retrospective seed evidence for one Observation Station.
 _Avoid_: Accuracy ranking, trained model
 
+**Recent Record**:
+The last seven completed days of next-day probability scores at one Observation Station and Capture Cohort, ranked only on days every ranked provider forecast. Display evidence on tomorrow's card; it never sets Effective Influence.
+_Avoid_: Best provider, accuracy winner, ranking weights
+
 **Effective Influence**:
 The normalized provider weights actually used for the current request after evidence gates and present-provider renormalization.
 _Avoid_: Accuracy percentage, confidence

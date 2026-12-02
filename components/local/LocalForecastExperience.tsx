@@ -1257,7 +1257,7 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
           <tbody>
             {record.grades.map((grade) => (
               <tr key={grade.id} data-state={grade.state} className={grade.rank === 1 && record.status !== "insufficient" ? "is-first" : undefined}>
-                <td>{grade.rank === null ? (grade.state === "none" ? "—" : "제외") : `${grade.rank}위`}</td>
+                <td>{grade.rank === null ? (grade.state === "none" ? "없음" : "제외") : `${grade.rank}위`}</td>
                 <th scope="row">{grade.name}</th>
                 <td>{grade.brierScore === null ? "채점 없음" : scoreFormat.format(grade.brierScore)}</td>
                 <td>

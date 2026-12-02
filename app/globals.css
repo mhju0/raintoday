@@ -105,7 +105,6 @@ body {
   --measure: 26em;
 }
 
-
 /* The light theme follows the system preference. Crisp pale cool surfaces and
    dark teal ink; blue (chance), teal (amount) and amber (rain window) keep their
    meanings and are darkened until they read as text on the pale ground.
@@ -743,7 +742,6 @@ body {
   color: var(--local-ink-2);
 }
 
-
 .local-loading-note {
   font-family: var(--local-mono);
   word-spacing: var(--local-mono-gap);
@@ -905,7 +903,6 @@ body {
   padding: 2rem 0;
   color: var(--local-ink);
 }
-
 
 .local-dashboard {
   width: min(100% - 2.5rem, 1180px);
@@ -1465,57 +1462,8 @@ body {
   grid-template-rows: auto var(--local-track) auto auto;
 }
 
-/* The chart-recorder arrival (D-08): the trace prints left→right once, in
-   block steps — values never tween, whole columns appear. */
-@keyframes local-ribbon-sweep {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.local-ribbon-grid.is-sweeping {
-  animation: local-ribbon-sweep 1.1s steps(8) backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .local-ribbon-grid.is-sweeping {
-    animation: none;
-  }
-}
-
 .local-ribbon-col.is-scrubbed {
   background: color-mix(in srgb, var(--local-ink) 5%, transparent);
-}
-
-/* The scrub lens: a reading aid over one block — everything it says is already
-   printed in the column beneath it, so it stays aria-hidden. */
-.local-ribbon-readout {
-  position: absolute;
-  width: max-content;
-  max-width: 100cqw;
-  top: 1.5rem;
-  transform: translateX(-50%);
-  z-index: 5;
-  display: grid;
-  gap: 0.15rem;
-  background: var(--local-panel-2);
-  border: 1px solid var(--local-line-2);
-  border-radius: 3px;
-  padding: 0.5rem 0.75rem;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-ink-2);
-  white-space: normal;
-  pointer-events: none;
-}
-
-.local-ribbon-readout b {
-  color: var(--local-ink);
-  font-weight: 600;
 }
 
 .local-ribbon-col {
@@ -1594,38 +1542,6 @@ body {
   pointer-events: none;
 }
 
-.local-ribbon-rule {
-  position: absolute;
-  left: 0;
-  bottom: calc(var(--threshold) + 3px);
-  padding-right: 0.4rem;
-  background: var(--local-bg);
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  letter-spacing: 0.08em;
-  color: var(--local-amber);
-  pointer-events: none;
-}
-
-.local-ribbon-bar {
-  width: 100%;
-  height: var(--h);
-  min-height: 3px;
-  background: linear-gradient(180deg, var(--local-accent) 0%, var(--local-accent-deep) 100%);
-}
-
-.local-ribbon-col.is-wet .local-ribbon-bar {
-  background: linear-gradient(180deg, var(--local-amber) 0%, var(--local-amber-deep) 100%);
-}
-
-/* A published 0% is a real statement and keeps a real (if thin) bar. */
-.local-ribbon-bar.is-zero {
-  height: 3px;
-  background: var(--local-accent-deep);
-  opacity: 0.55;
-}
-
 /* No published value is not 0%: hatch it and leave it unfilled. */
 .local-ribbon-track.is-na {
   border-bottom-color: var(--local-line);
@@ -1634,17 +1550,6 @@ body {
     transparent 0 5px,
     var(--local-hatch) 5px 6px
   );
-}
-
-.local-ribbon-na {
-  position: absolute;
-  inset: auto 0 0.5rem;
-  text-align: center;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  color: var(--local-muted);
 }
 
 .local-ribbon-cfoot {
@@ -1714,56 +1619,6 @@ body {
 
 .local-ribbon-mmval.is-na {
   color: var(--local-dim);
-}
-
-.local-ribbon-mmtrack {
-  position: relative;
-  height: 24px;
-  display: flex;
-  align-items: flex-end;
-}
-
-.local-ribbon-mmtrack i {
-  display: block;
-  width: 100%;
-  height: var(--h);
-  background: var(--local-mm);
-  border-radius: 2px 2px 0 0;
-}
-
-/* A published 0mm keeps a real tick — the hatch below is only for no data. */
-.local-ribbon-mmtrack i.is-zero {
-  height: 2px;
-  background: var(--local-line-2);
-  border-radius: 0;
-}
-
-.local-ribbon-mmtrack.is-na {
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 5px,
-    var(--local-line) 5px 7px
-  );
-}
-
-.local-ribbon-mmlab {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.5rem;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-dim);
-}
-
-.local-ribbon-mmlab i {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 2px;
-  background: var(--local-mm);
-  margin-right: 0.45rem;
 }
 
 /* ---- D-11: claim kickers — a hairline rule and a mono label naming whose
@@ -2157,41 +2012,6 @@ body {
   .local-week {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.local-wd {
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-}
-
-.local-wd-d {
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  white-space: nowrap;
-  color: var(--local-dim);
-}
-
-.local-wd-b {
-  width: 100%;
-  height: 34px;
-  display: flex;
-  align-items: flex-end;
-}
-
-.local-wd-b i {
-  width: 100%;
-  height: var(--h);
-  min-height: 2px;
-  background: var(--local-accent-deep);
-}
-
-.local-wd-v {
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-ink-2);
 }
 
 @media (max-width: 900px) {
@@ -3059,14 +2879,6 @@ body {
   color: var(--local-accent);
 }
 
-.local-hourly-grid .local-ribbon-rule {
-  z-index: 1;
-}
-
-.local-hourly-grid .local-ribbon-bar {
-  min-height: 0;
-}
-
 .local-hourly-grid .local-ribbon-hint {
   display: block;
   text-wrap: balance;
@@ -3200,10 +3012,6 @@ body {
 
 .local-outlook {
   margin-block: 1.5rem;
-}
-
-.local-outlook .local-wd-d {
-  white-space: normal;
 }
 
 .local-hourly-table {
