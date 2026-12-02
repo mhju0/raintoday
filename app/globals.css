@@ -67,7 +67,7 @@ body {
   --local-water-edge: #5ce0bd;
   --local-hatch: color-mix(in srgb, #8a97a6 22%, transparent);
   --local-raised: #121a21;
-  --local-shadow: var(--local-shadow);
+  --local-shadow: rgb(3 8 12 / 0.55);
   --local-focus: #7fd3ff;
   /* None of the mono families carries Hangul, so each system used to fill it
      with its own (Apple SD Gothic Neo, Malgun Gothic) beside Noto body text.

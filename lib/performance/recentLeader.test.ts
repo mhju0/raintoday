@@ -83,8 +83,9 @@ test("scores only days every ranked provider forecast, and lists the rest unrank
   assert.equal(visualCrossing.brierScore, 0);
 });
 
-test("drops the sparsest provider when its gaps would leave too few shared days", () => {
-  // KMA and Pirate Weather each forecast four days, but share only one.
+test("when gaps leave too few days for everyone, the largest qualifying subset is ranked", () => {
+  // KMA and Pirate Weather each forecast four days, but share only one; each
+  // shares four with Open-Meteo. Registry order breaks the tie between pairs.
   const result = leader(dates.map((date, index) => capture(date, {
     "open-meteo": wetOn.has(date) ? 70 : 20,
     kma: index <= 3 ? (wetOn.has(date) ? 100 : 0) : null,
@@ -92,10 +93,10 @@ test("drops the sparsest provider when its gaps would leave too few shared days"
   })), observations);
   assert.equal(result.status, "leader");
   assert.equal(result.matchedDays, 4);
-  assert.deepEqual(result.leaders, ["open-meteo"]);
-  const kma = result.grades.find((grade) => grade.provider === "kma")!;
-  assert.equal(kma.state, "unmatched");
-  assert.equal(kma.rank, null);
+  assert.deepEqual(result.leaders, ["kma"]);
+  const pirate = result.grades.find((grade) => grade.provider === "pirate-weather")!;
+  assert.equal(pirate.state, "unmatched");
+  assert.equal(pirate.rank, null);
 });
 
 test("too few matched days names no leader", () => {
@@ -136,4 +137,28 @@ test("retired providers and invalid probabilities are never scored", () => {
   assert.deepEqual(result.leaders, ["open-meteo"]);
   assert.ok(!result.grades.some((grade) => grade.provider === "met-norway"));
   assert.equal(result.grades.find((grade) => grade.provider === "weather-api")!.state, "none");
+});
+
+test("equal coverage on disjoint dates still finds the pair that shares enough days", () => {
+  // Every provider forecast four days. Open-Meteo and Pirate Weather share all
+  // four; KMA shares one with each. Dropping by coverage alone cannot tell
+  // them apart and used to end on KMA plus one other, sharing a single day.
+  const result = leader(dates.map((date, index) => capture(date, {
+    ...(index <= 3 ? { "open-meteo": wetOn.has(date) ? 70 : 20 } : {}),
+    ...(index >= 3 ? { kma: wetOn.has(date) ? 90 : 5 } : {}),
+    ...(index <= 3 ? { "pirate-weather": wetOn.has(date) ? 60 : 30 } : {}),
+  })), observations);
+  assert.equal(result.status, "leader");
+  assert.equal(result.matchedDays, 4);
+  assert.deepEqual(result.leaders, ["open-meteo"]);
+  assert.equal(result.grades.find((grade) => grade.provider === "kma")!.state, "unmatched");
+});
+
+test("two disjoint qualifying pairs of equal size and days resolve by registry order", () => {
+  const result = leader(dates.map((date, index) => capture(date, {
+    ...(index <= 3 ? { "open-meteo": 20, kma: 30 } : {}),
+    ...(index >= 3 ? { "pirate-weather": 20, "weather-api": 30 } : {}),
+  })), observations);
+  assert.equal(result.matchedDays, 4);
+  assert.deepEqual(result.grades.filter((grade) => grade.state === "ranked").map((grade) => grade.provider), ["open-meteo", "kma"]);
 });

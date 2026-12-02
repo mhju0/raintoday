@@ -216,3 +216,24 @@ test("without a matched station there is no disclosure and the week still reads"
   await expect(page.locator("details.rp-record")).toHaveCount(0);
   await expect(page.locator(".rp-week-day")).toHaveCount(7);
 });
+
+test("returning from the record link reopens tomorrow's disclosure and focuses the link", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let requests = 0;
+  await page.clock.setFixedTime(at);
+  await page.route("**/api/local-forecast", (route) => { requests += 1; return route.fulfill({ json: leader }); });
+  await page.goto(profileUrl);
+  const record = page.locator("#forecast-recent-record");
+  await record.locator("summary").click();
+  const link = page.locator("#forecast-recent-record-link");
+  await link.scrollIntoViewIfNeeded();
+  const scroll = await page.evaluate(() => scrollY);
+  await link.click();
+  await expect(page.locator(".btd")).toBeVisible();
+  await page.locator(".btd-crumb a").click();
+  await expect(link).toBeFocused();
+  await expect(record).toHaveAttribute("open", "");
+  await expect(record.locator(".rp-grades")).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBeCloseTo(scroll, 0);
+  expect(requests).toBe(1);
+});

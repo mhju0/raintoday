@@ -1672,8 +1672,10 @@ provider with the best next-day probability score over the last seven completed
 days at the matched Observation Station and Capture Cohort. Only prospective
 Forecast Captures are scored; Seed Comparisons have no probability. Scores are
 compared only on days every ranked provider forecast: providers whose days do
-not line up are listed and labeled, never ranked, and the sparsest provider is
-dropped first when gaps would leave too few shared days. A leader needs two
+not line up are listed and labeled, never ranked. The ranked set is chosen
+from every subset of two or more providers that share enough days: the most
+providers, then the most shared days, then registry order. Scores never decide
+which providers are ranked. A leader needs two
 ranked providers and at least 4 matched days, a majority of the 7-day report
 window; with fewer, one wet day decides the order. Scores are compared at the
 four decimals they are printed with, so equal printed scores are a tie. The
@@ -1684,6 +1686,10 @@ equal fallback are unchanged, and the recent record never enters them. The
 evidence section's 최근 7일 순위 now uses the same matched-day ranking: ranking
 each provider over its own seven days let a provider scored on two days lead
 providers scored on seven.
+
+**Named members.** A provider's valid daily amount is shown beside its name
+even when it published no chance for that day. The blend, its contributor
+counts and the amount range beside it still use only providers with a chance.
 
 **Week horizon.** The week starts on the response's own today and shows only
 dates a provider published, at most seven. Open-Meteo, Pirate Weather and

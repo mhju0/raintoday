@@ -2314,11 +2314,26 @@ test("the week lists only published days with named sources and no daily grades"
   const week = view.container.querySelector("section[aria-labelledby='week-heading']")!;
   const days = [...week.querySelectorAll(".rp-week-day")];
   assert.equal(days.length, 2);
-  assert.match(days[0].textContent ?? "", /오늘 8월 17일강수확률85%서비스 80–90%강수량2.7mm한 곳만 발표동일 비중 · Open-Meteo, 기상청/);
+  assert.match(days[0].textContent ?? "", /오늘 8월 17일강수확률85%확률 2곳 · 서비스 80–90%강수량2.7mm강수량 1곳동일 비중 · Open-Meteo, 기상청/);
   assert.match(days[1].textContent ?? "", /강수확률미발표/);
   assert.match(week.textContent ?? "", /서비스가 발표한 2일만 표시합니다/);
   assert.doesNotMatch(week.textContent ?? "", /위|점수|채점/, "daily grades never reach the week");
   const today = view.container.querySelector("section[aria-labelledby='today-heading']")!;
   assert.deepEqual([...today.querySelectorAll(".rp-members li")].map((row) => row.textContent), ["Open-Meteo80%2.7mm", "기상청90%미발표"]);
   await view.cleanup();
+});
+
+test("the disclosure states the weighting the blend actually uses, never a 60-day claim it is not under", async () => {
+  for (const [blendMode, expected, absent] of [
+    ["seed", /과거 모델 예보와 관측을 비교한 기록/, /60일/],
+    ["equal", /같은 비중으로 평균합니다/, /60일/],
+    ["learned", /최근 60일 채점 규칙/, /과거 모델/],
+  ] as const) {
+    window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+    const view = await mountExperience(async () => Response.json(forecastPayload({ blendMode, recentRecord: recentRecord() })));
+    const notes = [...view.container.querySelectorAll("details.rp-record .rp-note")].map((note) => note.textContent).join(" ");
+    assert.match(notes, expected, blendMode);
+    assert.doesNotMatch(notes, absent, blendMode);
+    await view.cleanup();
+  }
 });

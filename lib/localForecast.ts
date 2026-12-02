@@ -185,7 +185,9 @@ function buildForecastDay(
       id: row.id,
       name: row.name,
       probability: row.available ? row.probability : null,
-      amountMm: row.available ? row.amountMm : null,
+      // A valid amount is shown even when the same provider published no chance.
+      // Display only: the blend still takes amounts from providers with a chance.
+      amountMm: row.amountMm,
     })),
   };
 }

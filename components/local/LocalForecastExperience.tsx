@@ -51,7 +51,7 @@ interface ForecastEntry {
   forecast: LocalForecastView;
   receivedAt: number;
   stored: boolean;
-  reading?: { top: number; focus: string; period: number | null; ribbonLeft: number; locationDetailsOpen: boolean };
+  reading?: { top: number; focus: string; period: number | null; ribbonLeft: number; locationDetailsOpen: boolean; recentRecordOpen?: boolean };
 }
 
 interface ForecastIntent {
@@ -1219,8 +1219,10 @@ function shortDate(date: string): string {
  * scored on matched days only. A leader is named only when one provider alone has
  * the lowest score; ties, too few days and no record each say so instead.
  */
-function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecord, mm }: {
+function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHref, onRecord, mm, open }: {
   record: LocalForecastRecentRecord;
+  blendMode: LocalForecastView["blendMode"];
+  open?: boolean;
   mm: MmFormat;
   blend: { probability: number | null; amountMm: number | null };
   blendLabel: string;
@@ -1235,7 +1237,7 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
     : "기록 없음";
   const period = `${shortDate(record.windowStart)}–${shortDate(record.windowEnd)}`;
   return (
-    <details className="rp-record" data-status={record.status}>
+    <details id="forecast-recent-record" className="rp-record" data-status={record.status} open={open}>
       <summary>
         <span className="rp-record-kicker">{station}&nbsp;· 최근 {record.windowDays}일 내일 강수 확률 {standing}</span>
         <span className="rp-record-lead">
@@ -1287,8 +1289,13 @@ function RecentRecordDisclosure({ record, blend, blendLabel, recordHref, onRecor
             <b>{percentText(blend.probability)}</b> <span className="rp-mm">{mmText(blend.amountMm, mm)}</span>
           </p>
         </div>
-        <p className="rp-note">이 순위는 최근 기록을 보여 드릴 뿐입니다. 내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다.</p>
-        <Link className="local-compare-link" href={recordHref} onClick={onRecord} prefetch={false}>관측소 전체 채점 기록</Link>
+        <p className="rp-note">
+          이 순위는 최근 기록을 보여 드릴 뿐이며 비중을 바꾸지 않습니다.{" "}
+          {blendMode === "learned" ? "내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다."
+            : blendMode === "seed" ? "지금 내일 예보의 비중은 과거 모델 예보와 관측을 비교한 기록으로 정합니다."
+            : "지금 내일 예보는 응답한 서비스를 같은 비중으로 평균합니다."}
+        </p>
+        <Link id="forecast-recent-record-link" className="local-compare-link" href={recordHref} onClick={onRecord} prefetch={false}>관측소 전체 채점 기록</Link>
       </div>
     </details>
   );
@@ -1316,22 +1323,24 @@ function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[];
               <span className="rp-label">강수확률</span>
               <strong className={day.probability === null ? "is-na" : undefined}>{percentText(day.probability)}</strong>
               <small>
+                {day.probabilityProviderCount !== null && day.probabilityProviderCount > 0 && <>확률 {day.probabilityProviderCount}곳{day.probabilityRange ? " · " : ""}</>}
                 {day.probabilityRange
                   ? Math.round(day.probabilityRange.min) === Math.round(day.probabilityRange.max)
                     ? <>서비스 모두 {Math.round(day.probabilityRange.max)}%</>
                     : <>서비스 {Math.round(day.probabilityRange.min)}–{Math.round(day.probabilityRange.max)}%</>
-                  : day.probabilityProviderCount === 1 ? "한 곳만 발표" : day.probability === null ? "" : null}
+                  : null}
               </small>
             </p>
             <p className="rp-week-mm">
               <span className="rp-label">강수량</span>
               <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{mmText(day.amountMm, mm)}</strong>
               <small>
+                {day.amountProviderCount > 0 && <>강수량 {day.amountProviderCount}곳{day.amountRange ? " · " : ""}</>}
                 {day.amountRange
                   ? day.amountRange.min === day.amountRange.max
                     ? <>서비스 모두 {mm(day.amountRange.max)}</>
                     : <>서비스 {mm(day.amountRange.min)}–{mm(day.amountRange.max)}</>
-                  : day.amountProviderCount === 1 ? "한 곳만 발표" : null}
+                  : null}
               </small>
             </p>
             <p className="rp-week-basis">
@@ -1639,6 +1648,8 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               recordHref={recordHref}
               onRecord={onRecord}
               mm={mm}
+              blendMode={forecast.blendMode}
+              open={reading?.recentRecordOpen}
             />
           )}
         </section>
@@ -1733,7 +1744,9 @@ export default function LocalForecastExperience() {
   const [detailStart, setDetailStart] = useState<number | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [contextWarning, setContextWarning] = useState<string | null>(null);
-  const rawSources = state.kind === "ready" && detailStart !== null ? state.forecast.hourlyComparison?.sources : undefined;
+  // The dashboard's inline comparison also drops a stale series at its deadline,
+  // so the clock wakes for those deadlines on both views.
+  const rawSources = state.kind === "ready" ? state.forecast.hourlyComparison?.sources : undefined;
   const now = useForecastClock(state.kind === "ready", rawSources);
 
   function cancelRequest() {
@@ -1809,6 +1822,7 @@ export default function LocalForecastExperience() {
       period: period ?? entry.reading?.period ?? null,
       ribbonLeft: document.getElementById("hourly-ribbon-scroll")?.scrollLeft ?? entry.reading?.ribbonLeft ?? 0,
       locationDetailsOpen: document.getElementById("forecast-location-details")?.hasAttribute("open") ?? false,
+      recentRecordOpen: document.getElementById("forecast-recent-record")?.hasAttribute("open") ?? false,
     } };
     rememberForecast(next);
     lastEntry.current = next;

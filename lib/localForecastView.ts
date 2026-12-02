@@ -383,7 +383,9 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
         amountMm: day.precipitationAmountMm,
         amountProviderCount: day.amountProviderCount,
         probabilityRange: spread(members.map((member) => member.probability)),
-        amountRange: spread(members.map((member) => member.amountMm)),
+        // The spread beside the blend covers the blend's own amount contributors:
+        // a provider with an amount but no chance is listed, never in the range.
+        amountRange: spread(members.map((member) => member.probability === null ? null : member.amountMm)),
         weighting: day.date !== response.targetDate || blendMode === "equal"
           ? "equal"
           : blendMode === "seed" ? "seed" : "performance",

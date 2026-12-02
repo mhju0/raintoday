@@ -495,6 +495,12 @@ test("the week keeps only published days from today, names members and their spr
   assert.equal(view.week[2].probabilityRange, null);
   assert.deepEqual(view.week[1].members.map((member) => member.name), ["Open-Meteo", "기상청"]);
   assert.equal(view.week[1].dateLabel, "8월 15일");
+  // An amount from a provider with no chance is shown by name but stays out of the range.
+  const amountOnly = toLocalForecastView(response({
+    today: day("2026-08-14", 30, [["open-meteo", 20, 1], ["kma", 40, 2], ["pirate-weather", null, 9]]),
+  })).week[0];
+  assert.deepEqual(amountOnly.amountRange, { min: 1, max: 2 });
+  assert.equal(amountOnly.members.find((member) => member.id === "pirate-weather")!.amountMm, 9);
 });
 
 test("the recent record names a single leader and that leader's own forecast", () => {
