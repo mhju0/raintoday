@@ -105,10 +105,28 @@ test("local forecast targets the user's coordinate and applies only recent local
     temperatureMax: 31,
     temperatureMin: 24,
     condition: "rain",
+    // Each provider's own numbers ride beside the blend, by name.
+    members: [
+      { id: "open-meteo", name: "open-meteo", probability: 80, amountMm: 5 },
+      { id: "kma", name: "kma", probability: 50, amountMm: null },
+    ],
   }]);
   assert.equal(response.performance.status, "active");
   assert.equal(response.performance.station?.distanceKm, 6.2);
   assert.deepEqual(response.effectiveInfluence, { "open-meteo": 0.6, kma: 0.4 });
+});
+
+test("keeps a published amount-only date and its source outside the blend", async () => {
+  const location = createForecastLocation({ name: "서울", latitude: 37.57, longitude: 126.98 });
+  const result = await readLocalForecast({ location, elevationM: null }, {
+    now: new Date("2026-08-13T18:20:00+09:00"),
+    readForecasts: async () => [snapshot("open-meteo", null, 2.5)],
+    readEvidence: async () => ({ status: "unavailable", reason: "database-not-configured", station: null, profile: null }),
+  });
+  assert.equal(result.outlook[0].date, "2026-08-14");
+  assert.equal(result.outlook[0].precipitationAmountMm, null);
+  assert.equal(result.outlook[0].amountProviderCount, 0);
+  assert.equal(result.outlook[0].members?.[0].amountMm, 2.5);
 });
 
 test("local forecast stays useful with equal influence when evidence is unavailable", async () => {

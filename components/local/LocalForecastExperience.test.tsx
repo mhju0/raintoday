@@ -1512,12 +1512,12 @@ test("a block nobody forecast is drawn empty rather than as a confident 0%", asy
   );
 
   const first = view.container.querySelector(".local-ribbon-col");
-  assert.ok(first?.querySelector(".local-ribbon-track.is-na"), "a gap is hatched, not filled");
-  assert.match(first?.textContent ?? "", /미발표/);
+  assert.ok(first?.querySelector(".rp-chance.is-na"), "an unpublished chance is printed as missing");
+  assert.match(first?.querySelector(".rp-chance")?.textContent ?? "", /미발표/);
   assert.equal(
     first?.querySelector(".local-ribbon-bar"),
     null,
-    "an unpublished block must draw no bar at all",
+    "the chance is printed, never drawn as a bar",
   );
   // A published 0% is a real statement and keeps a real, if thin, bar.
   const zero = await mountExperience(async () =>
@@ -1529,7 +1529,7 @@ test("a block nobody forecast is drawn empty rather than as a confident 0%", asy
       }),
     })),
   );
-  assert.ok(zero.container.querySelector(".local-ribbon-bar.is-zero"));
+  assert.equal(zero.container.querySelector(".rp-chance")?.textContent, "0%");
   await zero.cleanup();
   await view.cleanup();
 });
@@ -1760,7 +1760,7 @@ test("the verdict sentence carries the window's own total, and the mm lane rides
     "오후 12시부터 밤 9시까지 비 예상",
   );
   assert.match(view.container.querySelector(".local-answer-sub")?.textContent ?? "", /구간 합계 2\.1mm/);
-  assert.equal(view.container.querySelectorAll(".local-ribbon-mm").length, 3);
+  assert.equal(view.container.querySelectorAll(".rp-water").length, 3);
   // Each clause is its own unit, so a phone breaks the headline between them
   // and the line break does the separating a comma used to.
   assert.deepEqual(
@@ -1768,9 +1768,11 @@ test("the verdict sentence carries the window's own total, and the mm lane rides
       .map((clause) => clause.textContent),
     ["오후 12시부터", "밤 9시까지 비 예상"],
   );
-  const label = view.container.querySelector(".local-ribbon-mmlab")?.textContent ?? "";
-  assert.match(label, /같은 출처/, "the lane must say it shares the ribbon's source");
-  assert.match(label, /0–2mm/, "the lane wears its own scale, never the probability's");
+  const label = view.container.querySelector(".rp-legend")?.textContent ?? "";
+  assert.match(label, /물높이는 강수량만/, "the waterline encodes the amount and nothing else");
+  assert.match(label, /최고 2mm/, "the waterline wears its own scale, never the probability's");
+  assert.match(view.container.querySelector("#ribbon-heading")?.textContent ?? "", /Open-Meteo 단독 예보/,
+    "the single-source series names its source");
   await view.cleanup();
 });
 
@@ -1819,13 +1821,15 @@ test("the mm lane keeps a gap hatched and a published zero real", async () => {
       }),
     })),
   );
-  const cells = [...view.container.querySelectorAll(".local-ribbon-mm")];
+  const cells = [...view.container.querySelectorAll(".local-ribbon-col")];
   assert.equal(cells.length, 3);
   assert.equal(cells[0].querySelector(".local-ribbon-mmval")?.textContent, "미발표");
-  assert.ok(cells[0].querySelector(".local-ribbon-mmtrack.is-na"), "no published amount is a hatched gap");
-  assert.equal(cells[1].querySelector(".local-ribbon-mmval")?.textContent, "0");
-  assert.ok(cells[1].querySelector(".local-ribbon-mmtrack i.is-zero"), "a published 0 keeps a real tick");
-  assert.equal(cells[2].querySelector(".local-ribbon-mmval")?.textContent, "1.2");
+  assert.equal(cells[0].querySelector(".rp-water")?.getAttribute("data-state"), "none", "no published amount is a hatched gap");
+  assert.equal(cells[1].querySelector(".local-ribbon-mmval")?.textContent, "0mm");
+  assert.equal(cells[1].querySelector(".rp-water")?.getAttribute("data-state"), "zero", "a published 0 keeps a real line");
+  assert.equal(cells[2].querySelector(".local-ribbon-mmval")?.textContent, "1.2mm");
+  assert.equal(cells[2].querySelector(".rp-water")?.getAttribute("style"), "--fill: 60%;",
+    "height is the amount on the waterline's own scale (1.2 of 2 mm)");
   await view.cleanup();
 });
 
@@ -1937,7 +1941,7 @@ test("the receipts shelf holds the evidence cards and the record, not the day ca
   await view.cleanup();
 });
 
-test("arrow keys scrub the ribbon and read out each block's full truth", async () => {
+test("every period prints its chance, amount and time in its own column", async () => {
   window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
   const view = await mountExperience(async () =>
     Response.json(forecastPayload({
@@ -1950,46 +1954,20 @@ test("arrow keys scrub the ribbon and read out each block's full truth", async (
       }),
     })),
   );
-  const grid = view.container.querySelector<HTMLElement>(".local-ribbon-grid");
-  assert.ok(grid);
-  assert.equal(view.container.querySelector(".local-ribbon-readout"), null, "no readout until asked");
-
-  const press = async (key: string) => {
-    await act(async () => {
-      grid.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
-    });
-  };
-
-  await press("ArrowRight");
-  let readout = view.container.querySelector(".local-ribbon-readout")?.textContent ?? "";
-  assert.match(readout, /지금 9–12시/);
-  assert.match(readout, /확률 10%/);
-  assert.match(readout, /강수 0mm/, "a published 0 reads as a real 0");
-
-  await press("ArrowRight");
-  readout = view.container.querySelector(".local-ribbon-readout")?.textContent ?? "";
-  assert.match(readout, /오후 12–15시/);
-  assert.match(readout, /강수 1\.7mm/);
-
-  await press("ArrowRight");
-  readout = view.container.querySelector(".local-ribbon-readout")?.textContent ?? "";
-  assert.match(readout, /확률 미발표/, "a gap is read as a gap, never a value");
-  assert.doesNotMatch(readout, /강수/, "no amount claim where none was published");
-
-  await press("Escape");
+  const columns = [...view.container.querySelectorAll(".local-ribbon-col")].map((column) => [
+    column.querySelector(".rp-chance")?.textContent,
+    column.querySelector(".local-ribbon-mmval")?.textContent,
+    column.querySelector(".local-ribbon-rng")?.textContent,
+  ]);
+  assert.deepEqual(columns, [
+    ["10%", "0mm", "9–12시"],
+    ["75%", "1.7mm", "12–15시"],
+    // A gap is read as a gap, never a value.
+    ["미발표", "미발표", "18–21시"],
+  ]);
+  // One scroll, no lens and no second graph of the same numbers.
   assert.equal(view.container.querySelector(".local-ribbon-readout"), null);
-  await view.cleanup();
-});
-
-test("the ribbon sweeps in like a chart recorder, as a class reduced-motion can kill", async () => {
-  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
-  const view = await mountExperience(async () =>
-    Response.json(forecastPayload({ timeline: timeline() })),
-  );
-  assert.ok(
-    view.container.querySelector(".local-ribbon-grid.is-sweeping"),
-    "the sweep is CSS-driven so prefers-reduced-motion strips it entirely",
-  );
+  assert.equal(view.container.querySelectorAll(".local-ribbon-scroll").length, 1);
   await view.cleanup();
 });
 
@@ -2244,4 +2222,135 @@ test("the location controls come before the service facts, so a phone reaches th
   assert.ok(heading.compareDocumentPosition(actions) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(actions.compareDocumentPosition(facts) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
   await view.cleanup();
+});
+
+function recentRecord(overrides: Record<string, unknown> = {}) {
+  return {
+    stationName: "서울",
+    cohortLabel: "오후 수집 기록",
+    windowStart: "2026-08-10",
+    windowEnd: "2026-08-16",
+    windowDays: 7,
+    completedDays: 7,
+    matchedDays: 7,
+    minimumMatchedDays: 4,
+    status: "leader",
+    leaders: [{ id: "pirate-weather", name: "Pirate Weather" }],
+    grades: [
+      { id: "pirate-weather", name: "Pirate Weather", state: "ranked", brierScore: 0.0046, days: 7, rank: 1 },
+      { id: "open-meteo", name: "Open-Meteo", state: "ranked", brierScore: 0.0743, days: 7, rank: 2 },
+      { id: "visual-crossing", name: "Visual Crossing", state: "unmatched", brierScore: 0, days: 2, rank: null },
+      { id: "weather-api", name: "WeatherAPI", state: "none", brierScore: null, days: 0, rank: null },
+    ],
+    leaderForecast: { name: "Pirate Weather", probability: 55, amountMm: 4.8, available: true },
+    ...overrides,
+  };
+}
+
+test("tomorrow's disclosure names the recent leader, reveals every grade in place and keeps the blend separate", async () => {
+  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+  const view = await mountExperience(async () => Response.json(forecastPayload({ recentRecord: recentRecord() })));
+  const tomorrow = view.container.querySelector("section[aria-labelledby='tomorrow-heading']")!;
+  const details = tomorrow.querySelector<HTMLDetailsElement>("details.rp-record");
+  assert.ok(details, "the disclosure is attached to tomorrow");
+  assert.equal(view.container.querySelectorAll("details.rp-record").length, 1, "and to tomorrow only");
+  assert.equal(details.open, false, "it opens closed");
+  const summary = details.querySelector("summary")!;
+  assert.equal(summary.textContent?.replace(/ /g, " "), "서울 관측소 · 최근 7일 내일 강수 확률 1위★ Pirate Weather ★ 채점 기록 보기");
+  const stars = [...summary.querySelectorAll(".rp-star")];
+  assert.equal(stars.length, 2);
+  assert.ok(stars.every((star) => star.getAttribute("aria-hidden") === "true"), "both stars are decorative");
+  const rows = [...details.querySelectorAll(".rp-grades tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent));
+  assert.deepEqual(rows, [
+    ["1위", "Pirate Weather", "0.0046", "7일"],
+    ["2위", "Open-Meteo", "0.0743", "7일"],
+    ["제외", "Visual Crossing", "0.000", "2일 날짜가 달라 순위 제외"],
+    ["없음", "WeatherAPI", "채점 없음", "0일"],
+  ]);
+  const forecasts = [...details.querySelectorAll(".rp-record-forecast")].map((row) => row.textContent);
+  // This payload has no hourly comparison, so the page keeps its older "0.7mm" format throughout.
+  assert.deepEqual(forecasts, ["Pirate Weather의 내일 예보55% 4.8mm", "전체 예보 · 서비스 4곳 동일 비중41% 0.7mm"]);
+  await view.cleanup();
+});
+
+test("a tie, too few days or no record never shows a single leader", async () => {
+  const cases = [
+    [recentRecord({ status: "tie", leaders: [{ id: "open-meteo", name: "Open-Meteo" }, { id: "kma", name: "기상청" }], leaderForecast: null }),
+      "서울 관측소 · 최근 7일 내일 강수 확률 공동 1위Open-Meteo · 기상청 채점 기록 보기"],
+    [recentRecord({ status: "insufficient", matchedDays: 0, completedDays: 3, leaders: [], leaderForecast: null }),
+      "서울 관측소 · 최근 7일 내일 강수 확률 순위 없음채점 기록 보기"],
+    [recentRecord({ status: "absent", matchedDays: 0, completedDays: 0, leaders: [], grades: [], leaderForecast: null }),
+      "서울 관측소 · 최근 7일 내일 강수 확률 기록 없음채점 기록 보기"],
+  ] as const;
+  for (const [record, expected] of cases) {
+    window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+    const view = await mountExperience(async () => Response.json(forecastPayload({ recentRecord: record })));
+    const details = view.container.querySelector("details.rp-record")!;
+    assert.equal(details.querySelector("summary")?.textContent?.replace(/ /g, " "), expected);
+    assert.equal(details.querySelectorAll(".rp-star").length, 0, `${record.status}: no star without a single leader`);
+    assert.equal(details.querySelector(".rp-record-forecast:not(.is-blend)"), null, `${record.status}: no leader forecast`);
+    await view.cleanup();
+  }
+  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+  const none = await mountExperience(async () => Response.json(forecastPayload()));
+  assert.equal(none.container.querySelector("details.rp-record"), null, "no station record, no disclosure");
+  await none.cleanup();
+});
+
+test("the week lists only published days with named sources and no daily grades", async () => {
+  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+  const member = (id: string, name: string, probability: number | null, amountMm: number | null) => ({ id, name, probability, amountMm });
+  const view = await mountExperience(async () => Response.json(forecastPayload({
+    recentRecord: recentRecord(),
+    week: [
+      { date: "2026-08-17", label: "오늘", dateLabel: "8월 17일", probability: 85, probabilityProviderCount: 2, amountMm: 2.7,
+        amountProviderCount: 1, probabilityRange: { min: 80, max: 90 }, amountRange: null, weighting: "equal",
+        members: [member("open-meteo", "Open-Meteo", 80, 2.7), member("kma", "기상청", 90, null)] },
+      { date: "2026-08-19", label: "수", dateLabel: "8월 19일", probability: null, probabilityProviderCount: 0, amountMm: null,
+        amountProviderCount: 0, probabilityRange: null, amountRange: null, weighting: "equal",
+        members: [member("open-meteo", "Open-Meteo", null, null)] },
+    ],
+  })));
+  const week = view.container.querySelector("section[aria-labelledby='week-heading']")!;
+  const days = [...week.querySelectorAll(".rp-week-day")];
+  assert.equal(days.length, 2);
+  assert.match(days[0].textContent ?? "", /오늘 8월 17일강수확률85%확률 2곳 · 서비스 80–90%강수량2.7mm강수량 1곳동일 비중 · Open-Meteo, 기상청/);
+  assert.match(days[1].textContent ?? "", /강수확률미발표/);
+  assert.match(week.textContent ?? "", /서비스가 발표한 2일만 표시합니다/);
+  assert.doesNotMatch(week.textContent ?? "", /위|점수|채점/, "daily grades never reach the week");
+  const today = view.container.querySelector("section[aria-labelledby='today-heading']")!;
+  assert.deepEqual([...today.querySelectorAll(".rp-members li")].map((row) => row.textContent), ["Open-Meteo80%2.7mm", "기상청90%미발표"]);
+  await view.cleanup();
+});
+
+test("an amount-only day shows the provider reading and distinguishes it from an absent blend", async () => {
+  window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+  const base = forecastPayload();
+  const view = await mountExperience(async () => Response.json(forecastPayload({
+    today: { ...base.today, precipitationProbability: null, probabilityProviderCount: 0,
+      precipitationAmountMm: null, amountProviderCount: 0,
+      members: [{ id: "kma", name: "기상청", probability: null, amountMm: 2.5 }] },
+  })));
+  for (const selector of ["section[aria-labelledby='today-heading']", ".rp-week-day"]) {
+    const text = view.container.querySelector(selector)?.textContent ?? "";
+    assert.match(text, /평균 없음/);
+    assert.match(text, /2\.5mm/);
+    assert.doesNotMatch(text, /양을 발표한 서비스 없음|동일 비중/);
+  }
+  await view.cleanup();
+});
+
+test("the disclosure states the weighting the blend actually uses, never a 60-day claim it is not under", async () => {
+  for (const [blendMode, expected, absent] of [
+    ["seed", /과거 모델 예보와 관측을 비교한 기록/, /60일/],
+    ["equal", /같은 비중으로 평균합니다/, /60일/],
+    ["learned", /최근 60일 채점 규칙/, /과거 모델/],
+  ] as const) {
+    window.localStorage.setItem("raintoday.last-location.v1", SEED_LOCATION);
+    const view = await mountExperience(async () => Response.json(forecastPayload({ blendMode, recentRecord: recentRecord() })));
+    const notes = [...view.container.querySelectorAll("details.rp-record .rp-note")].map((note) => note.textContent).join(" ");
+    assert.match(notes, expected, blendMode);
+    assert.doesNotMatch(notes, absent, blendMode);
+    await view.cleanup();
+  }
 });

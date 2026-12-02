@@ -4,6 +4,12 @@ status: accepted
 
 # Redesign the page around the chart-recorder timeline
 
+> **Amended 2026-12-02 (2.8.0, the rain profile).** The dual-band timeline is replaced by one
+> horizontal scroll: the chance is printed above a stepped waterline that encodes only the
+> amount, with mm and time beneath. The probability bars, the scrub lens and the arrival sweep
+> are retired. The meaning colours and the shared-time-axis rule still hold. See
+> `docs/DECISIONS.md`, 2026-12-02.
+
 > **Amended 2026-10-13.** The 한눈에 ⇄ 전체 근거 density toggle and its stored preference
 > described below were removed; the pinned mini-ribbon remains. See `docs/DECISIONS.md`,
 > 2026-10-13.

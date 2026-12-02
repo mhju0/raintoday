@@ -1652,3 +1652,50 @@ A comparison link opens a block from the eight periods shown on the rolling ribb
 If an older link falls outside that window, the comparison explains the range of
 the display without making a claim about the provider response's coverage. The
 hourly view has no separate calendar-day navigator.
+
+## 2026-12-02 — The rain profile (2.8.0)
+
+**Decision (owner-approved).** The main reading flow becomes one horizontal
+scroll from the current three-hour block to later ones. Each block prints its
+chance of rain above a stepped waterline that encodes only the rainfall amount,
+with the actual mm and the time beneath. The probability bars, the 40% rule
+line, the scrub lens, the arrival sweep and the duplicated single-source mm lane
+are removed; the chance is printed, never drawn. The selected block lists each
+provider's own chance and amount inline. Today and tomorrow name every
+provider's daily numbers, and a 7-day list replaces the 모레부터 bars. The page
+follows the system light or dark preference: crisp pale cool surfaces with dark
+teal ink in light, the existing dark palette in dark, both checked for 4.5:1
+text contrast by `lib/themeContrast.test.ts`.
+
+**Tomorrow's recent record.** A native disclosure on the tomorrow card names the
+provider with the best next-day probability score over the last seven completed
+days at the matched Observation Station and Capture Cohort. Only prospective
+Forecast Captures are scored; Seed Comparisons have no probability. Scores are
+compared only on days every ranked provider forecast: providers whose days do
+not line up are listed and labeled, never ranked. The ranked set is chosen
+from every subset of two or more providers that share enough days: the most
+providers, then the most shared days, then registry order. Scores never decide
+which providers are ranked. A leader needs two
+ranked providers and at least 4 matched days, a majority of the 7-day report
+window; with fewer, one wet day decides the order. Scores are compared at the
+four decimals they are printed with, so equal printed scores are a tie. The
+leader's own forecast for tomorrow is shown separately from the blend.
+
+The ranking is display evidence. `effectiveWeights`, the benchmark and the
+equal fallback are unchanged, and the recent record never enters them. The
+evidence section's 최근 7일 순위 now uses the same matched-day ranking: ranking
+each provider over its own seven days let a provider scored on two days lead
+providers scored on seven.
+
+**Named members.** A provider's valid daily amount is shown beside its name
+even when it published no chance for that day. The blend, its contributor
+counts and the amount range beside it still use only providers with a chance.
+
+**Week horizon.** The week starts on the response's own today and shows only
+dates a provider published, at most seven. Open-Meteo, Pirate Weather and
+Visual Crossing already cover today through today + 6; KMA and WeatherAPI cover
+fewer days, which the per-day provider counts show. No adapter horizon changed.
+
+**Open.** The 4-matched-day minimum is this release's rule, not a measured
+threshold; revisit it with the owner if the disclosure names no leader on most
+days at stations with frequent capture faults.

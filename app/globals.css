@@ -7,12 +7,12 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 }
 
 body {
-  background: #04060d;
-  color: #e2e8f0;
+  background: var(--local-bg);
+  color: var(--local-ink);
   overflow-x: hidden;
   font-feature-settings: "tnum";
 }
@@ -24,8 +24,8 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, #d7b98a 55%, transparent);
-  color: #fffdf5;
+  background: color-mix(in srgb, var(--local-accent) 28%, transparent);
+  color: var(--local-ink);
 }
 
 /* ---------- nationwide local forecast ---------- */
@@ -35,21 +35,22 @@ body {
    on browser fallbacks: every var() resolved to nothing, which took the panels,
    the hairlines, the mono meta and the focus ring with it — and looked close
    enough to correct to survive a screenshot. */
+:root,
 .local-forecast-page,
 .btd-page {
   /* The ambient scene is gone: this page is read, not looked at. One flat
      ground, two panel tones, and colour reserved for the three things that
      carry meaning — the chance of rain (blue), the amount of rain (teal),
      and the rain window itself (amber). */
-  --local-bg: #0b0f14;
-  --local-panel: #121820;
-  --local-panel-2: #171f29;
-  --local-ink: #e6edf3;
-  --local-ink-2: #b7c2ce;
-  --local-muted: #8a97a6;
-  --local-dim: #8996a5;
-  --local-line: #1e2731;
-  --local-line-2: #2a3541;
+  --local-bg: #0b1114;
+  --local-panel: #111a1e;
+  --local-panel-2: #172227;
+  --local-ink: #e4eef0;
+  --local-ink-2: #b6c7ca;
+  --local-muted: #8ea2a6;
+  --local-dim: #8ea2a6;
+  --local-line: #1c2a2f;
+  --local-line-2: #29393f;
   --local-accent: #4cc2ff;
   --local-accent-deep: #2e6e92;
   --local-amber: #f2b441;
@@ -60,6 +61,14 @@ body {
      an ink again. */
   --local-mm: #1fae8d;
   --local-mm-ink: #5ce0bd;
+  /* 2.8.0 rain profile: the waterline's fill and edge, the hatch for a missing
+     amount, the raised surface of a disclosure, and the one shadow. */
+  --local-water: color-mix(in srgb, #1fae8d 30%, transparent);
+  --local-water-edge: #5ce0bd;
+  --local-hatch: color-mix(in srgb, #8a97a6 22%, transparent);
+  --local-raised: #121a21;
+  --local-shadow: rgb(3 8 12 / 0.55);
+  --local-focus: #7fd3ff;
   /* None of the mono families carries Hangul, so each system used to fill it
      with its own (Apple SD Gothic Neo, Malgun Gothic) beside Noto body text.
      Naming Noto before the generic keeps Korean labels in the body's face. */
@@ -94,6 +103,38 @@ body {
   /* Line length in `em`, not `ch`: ch is the width of "0", about half a
      Hangul glyph, so a ch-based measure is roughly half what it claims. */
   --measure: 26em;
+}
+
+/* The light theme follows the system preference. Crisp pale cool surfaces and
+   dark teal ink; blue (chance), teal (amount) and amber (rain window) keep their
+   meanings and are darkened until they read as text on the pale ground.
+   Contrast pairs are checked in lib/themeContrast.test.ts. */
+@media (prefers-color-scheme: light) {
+  :root,
+  .local-forecast-page,
+  .btd-page {
+    --local-bg: #f3f7f8;
+    --local-panel: #fbfdfd;
+    --local-panel-2: #e9f1f2;
+    --local-ink: #0b3a3f;
+    --local-ink-2: #24555a;
+    --local-muted: #46686c;
+    --local-dim: #46686c;
+    --local-line: #d6e3e5;
+    --local-line-2: #b9cdd0;
+    --local-accent: #0a5f86;
+    --local-accent-deep: #4f8fb3;
+    --local-amber: #855500;
+    --local-amber-deep: #e5c88e;
+    --local-mm: #1b8a72;
+    --local-mm-ink: #0b6652;
+    --local-water: color-mix(in srgb, #1b8a72 22%, transparent);
+    --local-water-edge: #11735f;
+    --local-hatch: color-mix(in srgb, #46686c 20%, transparent);
+    --local-raised: #ffffff;
+    --local-shadow: rgb(11 58 63 / 0.12);
+    --local-focus: #0a5f86;
+  }
 }
 
 /* The forecast page's own frame. Deliberately NOT shared with `.btd`: the
@@ -223,7 +264,7 @@ body {
   height: 0.38rem;
   border-radius: 50%;
   background: var(--local-accent);
-  box-shadow: 0 0 1rem rgb(76 194 255 / 0.5);
+  box-shadow: 0 0 1rem color-mix(in srgb, var(--local-accent) 50%, transparent);
 }
 
 .local-chooser {
@@ -354,6 +395,8 @@ body {
   font-family: var(--font-geist-sans), var(--font-noto-kr), ui-sans-serif, system-ui, sans-serif;
   font-weight: 400;
   letter-spacing: normal;
+  /* The dd's mono word gap would swallow the spaces of this sans line. */
+  word-spacing: normal;
   font-size: var(--t-label);
   line-height: 1.5;
   color: var(--local-dim);
@@ -389,7 +432,7 @@ body {
   gap: 0.6rem;
   border: 1px solid var(--local-accent-deep);
   border-radius: 3px;
-  background: rgb(76 194 255 / 0.08);
+  background: color-mix(in srgb, var(--local-accent) 8%, transparent);
   color: var(--local-accent);
   font-size: 0.88rem;
   font-weight: 650;
@@ -399,7 +442,7 @@ body {
 
 .local-primary-button:hover {
   border-color: var(--local-accent);
-  background: rgb(76 194 255 / 0.15);
+  background: color-mix(in srgb, var(--local-accent) 15%, transparent);
 }
 
 .local-primary-button:disabled,
@@ -630,7 +673,7 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 1px solid var(--local-line);
-  box-shadow: 0 18px 40px rgb(3 8 12 / 0.55);
+  box-shadow: 0 18px 40px var(--local-shadow);
 }
 
 .local-search-results li {
@@ -652,7 +695,7 @@ body {
 }
 
 .local-search-results li[aria-selected="true"] {
-  background: rgb(76 194 255 / 0.09);
+  background: color-mix(in srgb, var(--local-accent) 9%, transparent);
 }
 
 .local-search-results span {
@@ -669,7 +712,7 @@ body {
 .local-privacy-note span {
   display: block;
   margin-top: 0.35rem;
-  color: #84969d;
+  color: var(--local-muted);
 }
 
 .local-loading-place {
@@ -700,7 +743,6 @@ body {
   line-height: 1.7;
   color: var(--local-ink-2);
 }
-
 
 .local-loading-note {
   font-family: var(--local-mono);
@@ -864,7 +906,6 @@ body {
   color: var(--local-ink);
 }
 
-
 .local-dashboard {
   width: min(100% - 2.5rem, 1180px);
   margin: 0 auto;
@@ -1024,7 +1065,7 @@ body {
   gap: 1rem;
   align-items: center;
   border-bottom: 1px solid var(--local-line);
-  color: #c7d0d3;
+  color: var(--local-ink-2);
   font-size: var(--t-body);
   font-variant-numeric: tabular-nums;
 }
@@ -1064,7 +1105,7 @@ body {
 .local-score-scroll {
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgb(76 194 255 / 0.35) transparent;
+  scrollbar-color: color-mix(in srgb, var(--local-accent) 35%, transparent) transparent;
 }
 
 .local-score-scroll::-webkit-scrollbar {
@@ -1073,7 +1114,7 @@ body {
 
 .local-score-scroll::-webkit-scrollbar-thumb {
   border-radius: 3px;
-  background: rgb(76 194 255 / 0.35);
+  background: color-mix(in srgb, var(--local-accent) 35%, transparent);
 }
 
 .local-score-row strong {
@@ -1402,7 +1443,7 @@ body {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-  scrollbar-color: rgb(76 194 255 / 0.35) transparent;
+  scrollbar-color: color-mix(in srgb, var(--local-accent) 35%, transparent) transparent;
 }
 
 .local-ribbon-grid {
@@ -1423,57 +1464,8 @@ body {
   grid-template-rows: auto var(--local-track) auto auto;
 }
 
-/* The chart-recorder arrival (D-08): the trace prints left→right once, in
-   block steps — values never tween, whole columns appear. */
-@keyframes local-ribbon-sweep {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.local-ribbon-grid.is-sweeping {
-  animation: local-ribbon-sweep 1.1s steps(8) backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .local-ribbon-grid.is-sweeping {
-    animation: none;
-  }
-}
-
 .local-ribbon-col.is-scrubbed {
   background: color-mix(in srgb, var(--local-ink) 5%, transparent);
-}
-
-/* The scrub lens: a reading aid over one block — everything it says is already
-   printed in the column beneath it, so it stays aria-hidden. */
-.local-ribbon-readout {
-  position: absolute;
-  width: max-content;
-  max-width: 100cqw;
-  top: 1.5rem;
-  transform: translateX(-50%);
-  z-index: 5;
-  display: grid;
-  gap: 0.15rem;
-  background: var(--local-panel-2);
-  border: 1px solid var(--local-line-2);
-  border-radius: 3px;
-  padding: 0.5rem 0.75rem;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-ink-2);
-  white-space: normal;
-  pointer-events: none;
-}
-
-.local-ribbon-readout b {
-  color: var(--local-ink);
-  font-weight: 600;
 }
 
 .local-ribbon-col {
@@ -1485,7 +1477,7 @@ body {
 
 /* The rain window, marked once across every block it covers. */
 .local-ribbon-col.is-wet {
-  background: rgb(242 180 65 / 0.07);
+  background: color-mix(in srgb, var(--local-amber) 7%, transparent);
 }
 
 .local-ribbon-col.is-wet .local-ribbon-per,
@@ -1552,57 +1544,14 @@ body {
   pointer-events: none;
 }
 
-.local-ribbon-rule {
-  position: absolute;
-  left: 0;
-  bottom: calc(var(--threshold) + 3px);
-  padding-right: 0.4rem;
-  background: var(--local-bg);
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  letter-spacing: 0.08em;
-  color: var(--local-amber);
-  pointer-events: none;
-}
-
-.local-ribbon-bar {
-  width: 100%;
-  height: var(--h);
-  min-height: 3px;
-  background: linear-gradient(180deg, var(--local-accent) 0%, var(--local-accent-deep) 100%);
-}
-
-.local-ribbon-col.is-wet .local-ribbon-bar {
-  background: linear-gradient(180deg, var(--local-amber) 0%, #9a7526 100%);
-}
-
-/* A published 0% is a real statement and keeps a real (if thin) bar. */
-.local-ribbon-bar.is-zero {
-  height: 3px;
-  background: var(--local-accent-deep);
-  opacity: 0.55;
-}
-
 /* No published value is not 0%: hatch it and leave it unfilled. */
 .local-ribbon-track.is-na {
   border-bottom-color: var(--local-line);
   background-image: repeating-linear-gradient(
     -45deg,
     transparent 0 5px,
-    rgb(138 151 166 / 0.16) 5px 6px
+    var(--local-hatch) 5px 6px
   );
-}
-
-.local-ribbon-na {
-  position: absolute;
-  inset: auto 0 0.5rem;
-  text-align: center;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  letter-spacing: 0.1em;
-  color: var(--local-muted);
 }
 
 .local-ribbon-cfoot {
@@ -1672,56 +1621,6 @@ body {
 
 .local-ribbon-mmval.is-na {
   color: var(--local-dim);
-}
-
-.local-ribbon-mmtrack {
-  position: relative;
-  height: 24px;
-  display: flex;
-  align-items: flex-end;
-}
-
-.local-ribbon-mmtrack i {
-  display: block;
-  width: 100%;
-  height: var(--h);
-  background: var(--local-mm);
-  border-radius: 2px 2px 0 0;
-}
-
-/* A published 0mm keeps a real tick — the hatch below is only for no data. */
-.local-ribbon-mmtrack i.is-zero {
-  height: 2px;
-  background: var(--local-line-2);
-  border-radius: 0;
-}
-
-.local-ribbon-mmtrack.is-na {
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 5px,
-    var(--local-line) 5px 7px
-  );
-}
-
-.local-ribbon-mmlab {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.5rem;
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-dim);
-}
-
-.local-ribbon-mmlab i {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 2px;
-  background: var(--local-mm);
-  margin-right: 0.45rem;
 }
 
 /* ---- D-11: claim kickers — a hairline rule and a mono label naming whose
@@ -1870,12 +1769,13 @@ body {
   padding: 1.75rem 0 0;
 }
 
-/* The two cards share their four rows, so a longer note in one cannot push its
+/* The two cards share their six rows (2.8.0 adds the named members and the
+   tomorrow disclosure), so a longer note in one cannot push its
    temperature and explanation below the other's. */
 .local-day {
   min-width: 0;
   display: grid;
-  grid-row: span 4;
+  grid-row: span 6;
   grid-template-rows: subgrid;
   gap: 0.55rem;
   align-content: start;
@@ -1931,7 +1831,7 @@ body {
 
 .local-tag.is-weighted {
   border-color: var(--local-accent-deep);
-  background: rgb(76 194 255 / 0.08);
+  background: color-mix(in srgb, var(--local-accent) 8%, transparent);
   color: var(--local-accent);
 }
 
@@ -2114,41 +2014,6 @@ body {
   .local-week {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.local-wd {
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-}
-
-.local-wd-d {
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  white-space: nowrap;
-  color: var(--local-dim);
-}
-
-.local-wd-b {
-  width: 100%;
-  height: 34px;
-  display: flex;
-  align-items: flex-end;
-}
-
-.local-wd-b i {
-  width: 100%;
-  height: var(--h);
-  min-height: 2px;
-  background: var(--local-accent-deep);
-}
-
-.local-wd-v {
-  font-family: var(--local-mono);
-  word-spacing: var(--local-mono-gap);
-  font-size: var(--t-label);
-  color: var(--local-ink-2);
 }
 
 @media (max-width: 900px) {
@@ -2367,13 +2232,13 @@ body {
 
 .local-error-actions button.is-primary {
   border-color: var(--local-accent-deep);
-  background: rgb(76 194 255 / 0.08);
+  background: color-mix(in srgb, var(--local-accent) 8%, transparent);
   color: var(--local-accent);
 }
 
 .local-error-actions button.is-primary:hover {
   border-color: var(--local-accent);
-  background: rgb(76 194 255 / 0.15);
+  background: color-mix(in srgb, var(--local-accent) 15%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3016,14 +2881,6 @@ body {
   color: var(--local-accent);
 }
 
-.local-hourly-grid .local-ribbon-rule {
-  z-index: 1;
-}
-
-.local-hourly-grid .local-ribbon-bar {
-  min-height: 0;
-}
-
 .local-hourly-grid .local-ribbon-hint {
   display: block;
   text-wrap: balance;
@@ -3159,10 +3016,6 @@ body {
   margin-block: 1.5rem;
 }
 
-.local-outlook .local-wd-d {
-  white-space: normal;
-}
-
 .local-hourly-table {
   width: 100%;
   table-layout: fixed;
@@ -3274,4 +3127,557 @@ body {
   .local-hourly-cell-label::before {
     content: attr(data-label);
   }
+}
+
+/* ==========================================================================
+   2.8.0 rain profile
+   One horizontal scroll from now to later: the chance printed above, a stepped
+   waterline whose height is the amount and nothing else, then the mm figure
+   and the time. The tomorrow card carries the recent record as a native
+   disclosure; the week is a list of published days. Colour keeps its three
+   meanings; rules stay achromatic.
+   ========================================================================== */
+
+.rp-scroll .local-ribbon-grid,
+.rp-scroll .local-ribbon-grid.local-hourly-grid {
+  grid-template-rows: 1.25em auto 4.75rem auto auto auto;
+  column-gap: 0;
+  min-inline-size: calc(var(--cols) * 6.5rem);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  animation: none;
+}
+
+.rp-scroll .local-ribbon-col {
+  grid-row: 1 / -1;
+  padding-block-end: 0.5rem;
+  border-inline-start: 1px solid transparent;
+}
+
+.rp-scroll .local-ribbon-col + .local-ribbon-col {
+  border-inline-start-color: var(--local-line);
+}
+
+.rp-scroll .local-ribbon-col.is-daybreak {
+  border-inline-start-color: var(--local-line-2);
+}
+
+.rp-scroll .local-ribbon-col.is-scrubbed {
+  background: color-mix(in srgb, var(--local-accent) 7%, transparent);
+  box-shadow: inset 0 -2px 0 var(--local-accent);
+}
+
+.rp-scroll .local-hourly-day {
+  grid-row: 1;
+  padding-inline: 0.5rem;
+  font-size: var(--t-label);
+  color: var(--local-ink-2);
+  white-space: nowrap;
+}
+
+.rp-chance {
+  grid-row: 2;
+  align-self: end;
+  padding: 0.35rem 0.5rem 0.4rem;
+  font-family: var(--local-mono);
+  font-size: 1.12rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--local-ink);
+  white-space: nowrap;
+}
+
+.rp-chance span {
+  font-size: 0.78em;
+  font-weight: 500;
+}
+
+.rp-chance.is-na {
+  font-family: inherit;
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--local-muted);
+}
+
+.local-ribbon-col.is-wet .rp-chance:not(.is-na) {
+  color: var(--local-amber);
+}
+
+/* The waterline: adjacent columns abut, so their fills read as one stepped
+   level across time. The top edge is the water line itself. */
+.rp-water {
+  grid-row: 3;
+  position: relative;
+  display: block;
+  block-size: 100%;
+  border-block-end: 1px solid var(--local-line-2);
+}
+
+.rp-water i {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: var(--fill);
+  background: var(--local-water);
+  border-block-start: 2px solid var(--local-water-edge);
+}
+
+.rp-water[data-state="zero"] i {
+  block-size: 0;
+  border-block-start-width: 1px;
+  border-block-start-color: var(--local-mm);
+}
+
+/* No amount is not zero rain: hatch the lane and draw no line. */
+.rp-water[data-state="none"] {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--local-hatch) 5px 6px);
+}
+
+.rp-water[data-state="none"] i {
+  display: none;
+}
+
+.rp-scroll .local-hourly-mm,
+.rp-scroll .local-ribbon-mmval {
+  grid-row: 4;
+  padding: 0.4rem 0.5rem 0.1rem;
+  font-family: var(--local-mono);
+  font-size: var(--t-body);
+  color: var(--local-mm-ink);
+  white-space: nowrap;
+}
+
+.rp-scroll .local-hourly-mm.is-quiet,
+.rp-scroll .local-ribbon-mmval.is-na {
+  font-family: inherit;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-scroll .local-ribbon-chead {
+  grid-row: 5;
+  display: grid;
+  gap: 0.05rem;
+  padding: 0.1rem 0.5rem 0;
+}
+
+.rp-scroll .local-ribbon-per {
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-scroll .local-ribbon-col:first-child .local-ribbon-per {
+  color: var(--local-accent);
+  font-weight: 650;
+}
+
+.rp-scroll .local-ribbon-rng {
+  font-family: var(--local-mono);
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--local-ink-2);
+  white-space: nowrap;
+}
+
+.rp-scroll .local-ribbon-hint {
+  grid-row: 6;
+  padding: 0.15rem 0.5rem 0;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-scroll .local-hourly-hit {
+  background: transparent;
+}
+
+.rp-legend {
+  margin: 0 0 0.6rem;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-scroll .local-hourly-readout {
+  margin: 0.75rem 0 0;
+  font-size: var(--t-body);
+}
+
+/* Same-period named comparison, inline under the scroll. */
+.rp-compare {
+  margin-block: 0.75rem 0.25rem;
+  overflow-x: auto;
+}
+
+.rp-compare table,
+.rp-grades {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-body);
+}
+
+.rp-compare caption {
+  padding-block-end: 0.4rem;
+  text-align: start;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-compare :is(th, td),
+.rp-grades :is(th, td) {
+  padding: 0.5rem 0.6rem 0.5rem 0;
+  border-block-end: 1px solid var(--local-line);
+  text-align: start;
+  vertical-align: top;
+  font-weight: 500;
+}
+
+.rp-compare thead th,
+.rp-grades thead th {
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--local-muted);
+  border-block-end-color: var(--local-line-2);
+}
+
+.rp-compare tbody th,
+.rp-grades tbody th {
+  color: var(--local-ink);
+}
+
+.rp-compare td,
+.rp-grades td {
+  font-family: var(--local-mono);
+  color: var(--local-ink);
+  white-space: nowrap;
+}
+
+.rp-compare :is(th, td) small,
+.rp-grades td small {
+  display: block;
+  font-family: inherit;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+  white-space: normal;
+}
+
+.rp-compare .rp-compare-average :is(th, td) {
+  font-weight: 650;
+}
+
+.rp-compare td.is-na,
+.rp-grades td.is-na {
+  font-family: inherit;
+  color: var(--local-muted);
+}
+
+.rp-mm {
+  color: var(--local-mm-ink);
+}
+
+.rp-note {
+  margin: 0.6rem 0;
+  font-size: var(--t-body);
+  line-height: 1.6;
+  color: var(--local-ink-2);
+}
+
+/* Named providers on the today and tomorrow cards. */
+.rp-members {
+  display: grid;
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0 0;
+  border-block-start: 1px solid var(--local-line);
+  list-style: none;
+  font-size: var(--t-body);
+}
+
+.rp-members li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 6rem;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+}
+
+.rp-members li > span:not(.rp-members-name) {
+  font-family: var(--local-mono);
+  text-align: end;
+  color: var(--local-ink);
+}
+
+.rp-members .rp-members-name {
+  color: var(--local-ink-2);
+}
+
+.rp-members li > span.rp-mm {
+  color: var(--local-mm-ink);
+}
+
+.rp-members .is-na,
+.rp-week .is-na {
+  font-family: inherit;
+  color: var(--local-muted);
+}
+
+/* The tomorrow disclosure: a compact native <details> whose whole summary row
+   is the button. Stars are decorative and hidden from assistive technology. */
+.rp-record {
+  margin-block-start: 1rem;
+  border: 1px solid var(--local-line-2);
+  border-radius: 4px;
+  background: var(--local-raised);
+}
+
+.rp-record summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.2rem 0.75rem;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 0.7rem 0.9rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.rp-record summary::-webkit-details-marker {
+  display: none;
+}
+
+.rp-record summary::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-inline-end: 2px solid var(--local-ink-2);
+  border-block-end: 2px solid var(--local-ink-2);
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+
+.rp-record[open] summary::after {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+
+.rp-record summary:hover {
+  background: color-mix(in srgb, var(--local-accent) 6%, transparent);
+}
+
+.rp-record summary:focus-visible {
+  outline: 2px solid var(--local-focus);
+  outline-offset: 2px;
+}
+
+.rp-record-kicker {
+  grid-column: 1;
+  font-size: var(--t-label);
+  color: var(--local-ink-2);
+}
+
+.rp-record-lead {
+  grid-column: 1;
+  font-size: var(--t-value);
+  color: var(--local-ink);
+}
+
+.rp-record-lead b {
+  font-weight: 650;
+}
+
+.rp-star {
+  color: var(--local-amber);
+  font-size: 0.85em;
+}
+
+.rp-record-open {
+  color: var(--local-accent);
+  white-space: nowrap;
+}
+
+.rp-record[open] summary {
+  border-block-end: 1px solid var(--local-line);
+}
+
+.rp-record-body {
+  padding: 0.25rem 0.9rem 0.9rem;
+}
+
+.rp-grades tr.is-first :is(th, td) {
+  font-weight: 650;
+}
+
+.rp-grades tr[data-state="none"] :is(th, td) {
+  color: var(--local-muted);
+}
+
+.rp-record-forecasts {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.9rem 0.25rem;
+}
+
+.rp-record-forecast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--local-line);
+  border-radius: 3px;
+  background: var(--local-panel);
+}
+
+.rp-record-forecast > span:first-child {
+  flex: 1 1 12rem;
+  font-size: var(--t-body);
+  color: var(--local-ink-2);
+}
+
+.rp-record-forecast b {
+  font-family: var(--local-mono);
+  font-size: var(--t-value);
+  color: var(--local-ink);
+}
+
+.rp-record-forecast b.is-na {
+  font-family: inherit;
+  font-size: var(--t-body);
+  color: var(--local-muted);
+}
+
+.rp-record-forecast .rp-mm {
+  font-family: var(--local-mono);
+}
+
+.rp-record-forecast.is-blend {
+  background: transparent;
+}
+
+/* The week: published days only, one row each. */
+.rp-week {
+  margin-block: var(--s-5) 0;
+}
+
+.rp-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--local-line-2);
+}
+
+.rp-section-head h2 {
+  margin: 0;
+  font-size: var(--t-lead);
+  font-weight: 650;
+  color: var(--local-ink);
+}
+
+.rp-week-list {
+  container: week-list / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-week-day {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0.25rem 1.25rem;
+  align-items: baseline;
+  padding-block: 0.8rem;
+  border-block-end: 1px solid var(--local-line);
+}
+
+.rp-week-day p {
+  margin: 0;
+}
+
+.rp-week-when b {
+  font-size: var(--t-value);
+  font-weight: 650;
+  color: var(--local-ink);
+}
+
+.rp-week-when time {
+  margin-inline-start: 0.35rem;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-week-chance,
+.rp-week-mm {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  align-items: baseline;
+}
+
+.rp-label {
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-week strong {
+  font-family: var(--local-mono);
+  font-size: var(--t-value);
+  font-weight: 650;
+  color: var(--local-ink);
+}
+
+.rp-week strong.rp-mm {
+  color: var(--local-mm-ink);
+}
+
+.rp-week small {
+  grid-column: 1 / -1;
+  font-size: var(--t-label);
+  color: var(--local-muted);
+}
+
+.rp-week-basis {
+  font-size: var(--t-label);
+  color: var(--local-ink-2);
+}
+
+@media (max-width: 40rem) {
+  .rp-scroll .local-ribbon-grid,
+  .rp-scroll .local-ribbon-grid.local-hourly-grid {
+    grid-template-rows: 1.25em auto 3.25rem auto auto auto;
+  }
+
+  .rp-week-day {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem 1rem;
+  }
+
+  .rp-week-chance,
+  .rp-week-mm {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+
+  .rp-week-when,
+  .rp-week-basis {
+    grid-column: 1 / -1;
+  }
+
+  .rp-members li {
+    grid-template-columns: minmax(0, 1fr) 3.75rem 5.25rem;
+  }
+}
+
+@container week-list (max-width: 17rem) {
+  .rp-week-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rp-scroll .local-hourly-steps {
+  flex-wrap: nowrap;
+  flex: none;
+}
+
+.rp-scroll .local-hourly-grid .local-ribbon-hint {
+  display: block;
 }

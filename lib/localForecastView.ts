@@ -128,6 +128,69 @@ export interface LocalForecastAmountRange {
   maxName: string;
 }
 
+/** One provider's own daily numbers beside a blended day. */
+export interface LocalForecastDayMember {
+  id: string;
+  name: string;
+  probability: number | null;
+  amountMm: number | null;
+}
+
+/**
+ * One day of the real-data week: the blend the response already carries for that
+ * date, its named members and their spread. A date no provider published is not
+ * in the list; the week is never padded to seven.
+ */
+export interface LocalForecastWeekDay {
+  date: string;
+  /** "오늘", "내일", or the weekday ("목"). */
+  label: string;
+  /** "12월 4일". */
+  dateLabel: string;
+  probability: number | null;
+  probabilityProviderCount: number | null;
+  amountMm: number | null;
+  amountProviderCount: number;
+  /** Lowest and highest provider chance; null under two numeric members. */
+  probabilityRange: { min: number; max: number } | null;
+  /** Lowest and highest provider amount; null under two numeric members. */
+  amountRange: { min: number; max: number } | null;
+  /** How the day's blend was weighted. Only tomorrow can use the performance profile. */
+  weighting: "equal" | "performance" | "seed";
+  members: LocalForecastDayMember[];
+}
+
+/** One provider's line in the tomorrow disclosure. */
+export interface LocalForecastRecentGrade {
+  id: string;
+  name: string;
+  state: "ranked" | "unmatched" | "none";
+  brierScore: number | null;
+  days: number;
+  rank: number | null;
+}
+
+/**
+ * Who forecast tomorrow's chance best over the last seven completed days at the
+ * matched station and cohort, with every provider's grade. Display evidence only:
+ * the blend's weights come from the full profile, never from this ranking.
+ */
+export interface LocalForecastRecentRecord {
+  stationName: string;
+  cohortLabel: string;
+  windowStart: string;
+  windowEnd: string;
+  windowDays: number;
+  completedDays: number;
+  matchedDays: number;
+  minimumMatchedDays: number;
+  status: "leader" | "tie" | "insufficient" | "absent";
+  leaders: { id: string; name: string }[];
+  grades: LocalForecastRecentGrade[];
+  /** The single leader's own forecast for tomorrow. Null on a tie or without a leader. */
+  leaderForecast: { name: string; probability: number | null; amountMm: number | null; available: boolean } | null;
+}
+
 export interface LocalForecastView {
   generatedAt: string;
   locationName: string;
@@ -150,6 +213,10 @@ export interface LocalForecastView {
   hourlyComparison: LocalForecastResponse["hourlyComparison"];
   influence: LocalForecastProviderInfluence[];
   evidence: LocalForecastEvidenceView;
+  /** Up to seven published days from today. */
+  week: LocalForecastWeekDay[];
+  /** Null without a Station Match, or for a response built before 2.8.0. */
+  recentRecord: LocalForecastRecentRecord | null;
 }
 
 /**
@@ -215,11 +282,70 @@ const PROVIDER_SHORT_NAMES: Readonly<Record<string, string>> = {
   "visual-crossing": "Visual Crossing",
 };
 
+/** The short display name every surface uses for a provider; the source name when unknown. */
+export function providerDisplayName(id: string, fallback: string): string {
+  return PROVIDER_SHORT_NAMES[id] ?? fallback;
+}
+
 const STATUS_LABELS: Record<LocalForecastEvidence["status"], string> = {
   active: "가중치 반영 중",
   collecting: "근거 수집 중",
   unavailable: "근거 이용 불가",
 };
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function spread(values: readonly (number | null)[]): { min: number; max: number } | null {
+  const numbers = values.filter((value): value is number => value !== null && Number.isFinite(value));
+  return numbers.length >= 2 ? { min: Math.min(...numbers), max: Math.max(...numbers) } : null;
+}
+
+export function forecastWeek(
+  response: Pick<LocalForecastResponse, "today" | "targetDate" | "outlook">,
+  blendMode: LocalForecastView["blendMode"],
+): LocalForecastWeekDay[] {
+  // The week starts on the response's own today, which is the day before its
+  // target date, and keeps only dates a provider actually published.
+  const weekStart = response.targetDate ? addDays(response.targetDate, -1) : response.today?.date ?? null;
+  const weekDays = weekStart
+    ? [response.today, ...response.outlook]
+      .filter((day): day is NonNullable<typeof day> => day !== null && day !== undefined)
+      .filter((day) => day.date >= weekStart && day.date <= addDays(weekStart, 6))
+    : [];
+  return Array.from(new Map(weekDays.map((day) => [day.date, day])).values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => {
+      const members = (day.members ?? []).map((member) => ({
+        id: member.id,
+        name: providerDisplayName(member.id, member.name),
+        probability: member.probability,
+        amountMm: member.amountMm,
+      }));
+      const [, month, date] = day.date.split("-").map(Number);
+      const weekday = WEEKDAYS[new Date(`${day.date}T12:00:00+09:00`).getUTCDay()];
+      return {
+        date: day.date,
+        label: day.date === weekStart ? "오늘" : day.date === response.targetDate ? "내일" : weekday,
+        dateLabel: `${month}월 ${date}일`,
+        probability: day.precipitationProbability,
+        probabilityProviderCount: day.probabilityProviderCount ?? null,
+        amountMm: day.precipitationAmountMm,
+        amountProviderCount: day.amountProviderCount,
+        probabilityRange: spread(members.map((member) => member.probability)),
+        // The spread beside the blend covers the blend's own amount contributors:
+        // a provider with an amount but no chance is listed, never in the range.
+        amountRange: spread(members.map((member) => member.probability === null ? null : member.amountMm)),
+        weighting: day.date !== response.targetDate || blendMode === "equal"
+          ? "equal"
+          : blendMode === "seed" ? "seed" : "performance",
+        members,
+      };
+    });
+}
 
 /** Project the server response onto the flat contract the page renders. */
 export function toLocalForecastView(response: LocalForecastResponse): LocalForecastView {
@@ -266,7 +392,52 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
         }
       : null;
 
+  const blendMode: LocalForecastView["blendMode"] =
+    response.performance.reason === "seed-evidence"
+      ? "seed"
+      : response.performance.status === "active"
+        ? "learned"
+        : "equal";
+  const week = forecastWeek(response, blendMode);
+  const leaderRecord = profile?.recentLeader;
+  const recentRecord: LocalForecastRecentRecord | null = response.performance.station && leaderRecord
+    ? (() => {
+        const single = leaderRecord.status === "leader" ? leaderRecord.leaders[0] : null;
+        const leaderRow = single ? response.providers.find((provider) => provider.id === single) : undefined;
+        return {
+          stationName: response.performance.station.name,
+          cohortLabel: COHORT_LABELS[response.captureCohort],
+          windowStart: leaderRecord.windowStart,
+          windowEnd: leaderRecord.windowEnd,
+          windowDays: leaderRecord.windowDays,
+          completedDays: leaderRecord.completedDays,
+          matchedDays: leaderRecord.matchedDays,
+          minimumMatchedDays: leaderRecord.minimumMatchedDays,
+          status: leaderRecord.status,
+          leaders: leaderRecord.leaders.map((id) => ({ id, name: displayName(id) })),
+          grades: leaderRecord.grades.map((grade) => ({
+            id: grade.provider,
+            name: displayName(grade.provider),
+            state: grade.state,
+            brierScore: grade.brierScore,
+            days: grade.days,
+            rank: grade.rank,
+          })),
+          leaderForecast: single
+            ? {
+                name: displayName(single),
+                probability: leaderRow?.available ? leaderRow.probability : null,
+                amountMm: leaderRow?.amountMm ?? null,
+                available: Boolean(leaderRow?.available || leaderRow?.amountMm != null),
+              }
+            : null,
+        };
+      })()
+    : null;
+
   return {
+    week,
+    recentRecord,
     generatedAt: response.generatedAt,
     locationName: response.location.name,
     targetDate: response.targetDate,
@@ -275,12 +446,7 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
     cohortLabel: COHORT_LABELS[response.captureCohort],
     recommendation: response.recommendation,
     outlook: response.outlook,
-    blendMode:
-      response.performance.reason === "seed-evidence"
-        ? "seed"
-        : response.performance.status === "active"
-          ? "learned"
-          : "equal",
+    blendMode,
     comparedProviderCount: response.providers.filter((provider) => provider.available).length,
     tomorrowAmountRange: (() => {
       const rows = response.providers.filter(

@@ -1,3 +1,5 @@
+import type { RecentProbabilityLeader } from "./recentLeader.ts";
+
 export type CaptureCohort = "06" | "18";
 
 export type PrecipProviderId =
@@ -232,6 +234,11 @@ export interface RecentPerformanceProfile {
   seed: SeedProviderPerformance[];
   /** Observed lead-time spread of the scored captures; null when there are none. */
   leadTime: LeadTimeSummary | null;
+  /**
+   * The last seven completed days ranked on matched days only. Display evidence:
+   * it never feeds `effectiveWeights`. Absent on profiles built before 2.8.0.
+   */
+  recentLeader?: RecentProbabilityLeader;
 }
 
 /**

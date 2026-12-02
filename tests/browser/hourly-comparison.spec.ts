@@ -147,9 +147,10 @@ test("threshold uses full precision and zero percent can still carry a tiny posi
   await expect(tiles.nth(4).getByRole("button")).toHaveAccessibleName(/<40%/);
   await expect(tiles.nth(4)).not.toHaveClass(/is-wet/);
   await expect(tiles.nth(5).getByRole("button")).toHaveAccessibleName(/최고 확률 0%, 강수량 <0.01 mm/);
-  await expect(tiles.nth(5).locator(".local-ribbon-track")).not.toHaveClass(/is-na/);
+  // A tiny positive amount still raises the water off the floor; nothing is drawn for the chance.
+  await expect(tiles.nth(5).locator(".rp-water")).toHaveAttribute("data-state", "value");
   await expect(tiles.nth(5).locator(".local-ribbon-bar")).toHaveCount(0);
-  await expect(tiles.last().locator(".local-ribbon-track")).toHaveClass(/is-na/);
+  await expect(tiles.last().locator(".rp-water")).toHaveAttribute("data-state", "none");
   await expect(tiles.last().getByRole("button")).toHaveAccessibleName(/최고 확률 미발표, 강수량 미발표/);
   await expect(panel.getByText("10:20", { exact: true })).toHaveCount(0);
 });
@@ -445,7 +446,10 @@ for (const resume of ["pageshow", "visibilitychange"] as const) {
   });
 }
 
-test("leaving the raw comparison cancels its pending expiry", async ({ page }) => {
+// Since 2.8.0 the dashboard's inline period comparison shows the same stale
+// series, so leaving the raw comparison keeps the expiry deadline rather than
+// cancelling it; the deadline fires once and asks for no new forecast.
+test("leaving the raw comparison keeps one expiry deadline for the inline comparison", async ({ page }) => {
   const { back, reveal, mode, reading, option, requests } = await openStaleComparison(page);
   const deadline = at("2026-11-29T10:10:00").getTime();
   await page.evaluate((expireAt) => {
@@ -477,12 +481,43 @@ test("leaving the raw comparison cancels its pending expiry", async ({ page }) =
   await expect(receipt).toHaveAttribute("content", "scheduled");
   await back.click();
   await expect(reveal).toBeVisible();
-  await expect(receipt).toHaveAttribute("content", "cancelled");
+  await expect(receipt).toHaveAttribute("content", "scheduled");
+  const inline = page.getByRole("region", { name: /서비스별 예보$/ }).getByRole("row", { name: /Open-Meteo/ });
+  await expect(inline).toContainText("77%");
   await page.clock.fastForward(60_000);
-  await expect(receipt).toHaveAttribute("content", "cancelled");
+  // The wake-up re-syncs and clears its own spent handle, so the receipt may end
+  // as "cancelled"; what matters is that it fired and the row expired.
+  await expect(receipt).not.toHaveAttribute("content", "scheduled");
+  await expect(page.getByRole("region", { name: /서비스별 예보$/ }).getByRole("row", { name: /Open-Meteo/ })).toContainText("응답 없음");
   await reveal.click();
   await mode.selectOption("open-meteo");
   await expect(option).toHaveText("Open-Meteo · 응답 없음");
   await expect(reading).not.toContainText(/77%|4 mm/);
   expect(requests()).toBe(1);
+});
+
+test("the inline period comparison drops a stale series at its deadline without a click", async ({ page }) => {
+  await page.clock.install({ time: at("2026-11-29T10:08:50") });
+  await page.clock.pauseAt(staleViewedAt);
+  await page.route("**/api/local-forecast", (route) => route.fulfill({ json: {
+    ...forecast,
+    hourlyComparison: {
+      asOf: staleViewedAt.getTime(),
+      dates: ["2026-11-29", "2026-11-30"],
+      sources: [
+        { id: "open-meteo", name: "Open-Meteo", status: "stale", fetchedAt: staleFetchedAt.toISOString(),
+          hours: { [staleHour]: { chance: 77, amount: 4 } } },
+        { id: "kma", name: "KMA", status: "fresh", hours: { [staleHour]: { chance: 14, amount: 1 } } },
+      ],
+    },
+  } }));
+  await page.goto(seoulUrl);
+  const row = page.getByRole("region", { name: "11월 29일 09:00–12:00 서비스별 예보" }).getByRole("row", { name: /Open-Meteo/ });
+  await expect(row).toContainText("77%");
+  await expect(row).toContainText("이전 응답 · 평균 제외");
+  await page.clock.runFor(59_999);
+  await expect(row).toContainText("77%");
+  await page.clock.runFor(1);
+  await expect(row).toContainText("응답 없음");
+  await expect(row).not.toContainText("77%");
 });

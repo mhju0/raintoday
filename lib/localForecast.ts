@@ -51,6 +51,17 @@ export interface LocalForecastDay {
   temperatureMax: number | null;
   temperatureMin: number | null;
   condition: WeatherCondition;
+  /**
+   * Each compared provider's own daily numbers for this date, in registry order,
+   * so the page can name who said what beside the blend. Unavailable providers are
+   * listed with nulls rather than dropped. Optional for older saved responses.
+   */
+  members?: Array<{
+    id: PrecipProviderId;
+    name: string;
+    probability: number | null;
+    amountMm: number | null;
+  }>;
 }
 
 export interface LocalForecastResponse {
@@ -158,7 +169,7 @@ function buildForecastDay(
   profile: RecentPerformanceProfile | null,
 ): LocalForecastDay | null {
   const { rows, forecasts } = selectComparedForecasts(snapshots, date);
-  const primary = rows.find((row) => row.available);
+  const primary = rows.find((row) => row.available) ?? rows.find((row) => row.amountMm !== null);
   if (!primary) return null;
   const blend = blendPrecipitation(forecasts, profile);
   return {
@@ -170,6 +181,14 @@ function buildForecastDay(
     temperatureMax: primary.temperatureMax,
     temperatureMin: primary.temperatureMin,
     condition: primary.condition,
+    members: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      probability: row.available ? row.probability : null,
+      // A valid amount is shown even when the same provider published no chance.
+      // Display only: the blend still takes amounts from providers with a chance.
+      amountMm: row.amountMm,
+    })),
   };
 }
 

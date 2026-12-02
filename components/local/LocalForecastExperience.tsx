@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { CONDITION_LABELS_KO } from "@/lib/conditions";
 import { EXAMPLE_FORECAST_LOCATIONS } from "@/lib/exampleLocations";
 import { periodNameForHour } from "@/lib/forecast/blocks";
@@ -10,15 +10,18 @@ import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import type { TimelineReading } from "@/lib/forecast/rainWindow";
 import {
   RAIN_ONSET_PROBABILITY,
+  forecastWeek,
+  type LocalForecastRecentRecord,
   type LocalForecastTimelineBlock,
   type LocalForecastView,
+  type LocalForecastWeekDay,
 } from "@/lib/localForecastView";
 import {
   describeForecastLocationSelection,
   type ForecastLocationSelection,
 } from "@/lib/locationPrecision";
 import type { ForecastLocationSearchResult } from "@/lib/locationSearch";
-import { ForecastComparisonDetail, HourlyForecastComparison, hourlyProbabilityText, useForecastClock, useHourlyRibbon } from "./HourlyForecastComparison";
+import { ForecastComparisonDetail, HourlyForecastComparison, hourlyProbabilityText, useForecastClock, useHourlyRibbon, Waterline, waterlineCap } from "./HourlyForecastComparison";
 import { useLocationCandidateSearch } from "./useLocationCandidateSearch";
 
 type ViewState =
@@ -49,7 +52,7 @@ interface ForecastEntry {
   forecast: LocalForecastView;
   receivedAt: number;
   stored: boolean;
-  reading?: { top: number; focus: string; period: number | null; ribbonLeft: number; locationDetailsOpen: boolean };
+  reading?: { top: number; focus: string; period: number | null; ribbonLeft: number; locationDetailsOpen: boolean; recentRecordOpen?: boolean };
 }
 
 interface ForecastIntent {
@@ -746,8 +749,9 @@ function benchmarkVerdict(
     : "성능 반영 방식의 점수가 단순 평균보다 나빠 비교 기준에 미달했습니다.";
 }
 
-function PerformanceEvidence({ evidence, cohortLabel, recordHref, onRecord }: {
+function PerformanceEvidence({ evidence, cohortLabel, recordHref, onRecord, recentRecord = null }: {
   evidence: LocalForecastView["evidence"];
+  recentRecord?: LocalForecastRecentRecord | null;
   cohortLabel: string;
   recordHref: string;
   onRecord(event: MouseEvent<HTMLAnchorElement>): void;
@@ -770,15 +774,36 @@ function PerformanceEvidence({ evidence, cohortLabel, recordHref, onRecord }: {
   // Rank only the providers that actually have a seven-day record, and only
   // against each other. Falling back to the 60-day score let a provider with no
   // recent history be labelled "가장 잘 맞음" under a 최근 7일 heading.
-  const recent = scores
-    .filter((score) => score.last7DaysBrier !== null)
-    .sort((a, b) => (a.last7DaysBrier ?? 0) - (b.last7DaysBrier ?? 0));
-  const unranked = scores.filter((score) => score.last7DaysBrier === null);
+  //
+  // Since 2.8.0 the rank comes from the matched-day record when the response has
+  // one: each provider's own seven days are different days, and ranking them
+  // against each other let a provider scored on two days lead one scored on
+  // seven. The per-provider order remains only for responses built before it.
+  const grades = new Map((recentRecord?.grades ?? []).map((grade) => [grade.id, grade]));
+  const recent = recentRecord
+    ? scores.filter((score) => grades.get(score.id)?.rank != null)
+      .sort((a, b) => grades.get(a.id)!.rank! - grades.get(b.id)!.rank!)
+    : scores
+      .filter((score) => score.last7DaysBrier !== null)
+      .sort((a, b) => (a.last7DaysBrier ?? 0) - (b.last7DaysBrier ?? 0));
+  const unranked = scores.filter((score) => !recent.includes(score));
   const ranked = [...recent, ...unranked];
   const rankLabel = (score: LocalForecastView["evidence"]["scores"][number]): string => {
+    if (recentRecord) {
+      const grade = grades.get(score.id);
+      if (grade?.rank != null) return `${grade.rank}위`;
+      if (!grade || grade.state === "none") return "최근 7일 기록 없음";
+      return recentRecord.status === "insufficient" ? "순위 없음\u00a0· 채점일 부족" : "순위 제외\u00a0· 날짜 다름";
+    }
     const position = recent.indexOf(score);
     if (position < 0) return "최근 7일 기록 없음";
     return `${position + 1}위`;
+  };
+  const recentScore = (score: LocalForecastView["evidence"]["scores"][number]): string => {
+    if (!recentRecord) return score.last7DaysBrier?.toFixed(5) ?? "기록 없음";
+    const grade = grades.get(score.id);
+    if (!grade || grade.brierScore === null) return "기록 없음";
+    return `${grade.brierScore.toFixed(4)} · ${grade.days}일`;
   };
   const verdict = benchmark ? benchmarkVerdict(benchmark) : null;
 
@@ -866,7 +891,7 @@ function PerformanceEvidence({ evidence, cohortLabel, recordHref, onRecord }: {
               <div className="local-score-row" role="row" key={provider.id}>
                 <strong role="cell">{provider.name}</strong>
                 <span role="cell">{rankLabel(provider)}</span>
-                <span role="cell">{provider.last7DaysBrier?.toFixed(5) ?? "기록 없음"}</span>
+                <span role="cell">{recentScore(provider)}</span>
               </div>
             ))}
           </div>
@@ -897,7 +922,7 @@ function PerformanceEvidence({ evidence, cohortLabel, recordHref, onRecord }: {
               </div>
             </div>
             <p className="local-method-note">
-              최근 7일 순위는 확률 예보의 Brier 점수로 정합니다. 점수는 낮을수록 좋으며 소수점 다섯 자리까지 표시합니다. <span className="local-keep">‘누락’은</span> 비가 왔는데 낮게 본 날, <span className="local-keep">‘오보’는</span> 비가 오지 않았는데
+              최근 7일 순위는 순위에 오른 서비스가 모두 예보한 같은 날짜의 Brier 점수로 정합니다. 날짜가 맞지 않는 서비스는 순위에서 제외합니다. 점수는 낮을수록 좋으며 소수점 다섯 자리까지 표시합니다. <span className="local-keep">‘누락’은</span> 비가 왔는데 낮게 본 날, <span className="local-keep">‘오보’는</span> 비가 오지 않았는데
               높게 본 날입니다. 오전·오후 발표를 섞지 않고, 비가 오지 않은 날도 모두
               포함합니다. 최근 성능은 확률 예보의 영향만 조정하며 정확성을 보장하지
               않습니다.
@@ -946,7 +971,7 @@ function formatRange(high: number | null, low: number | null): string {
  * printed over both numbers would claim a consensus the amount does not have.
  */
 function amountMeta(amountProviderCount: number, comparedProviderCount?: number): string {
-  if (amountProviderCount <= 0) return "양을 발표한 서비스 없음";
+  if (amountProviderCount <= 0) return "평균에 포함된 강수량 없음";
   return comparedProviderCount === undefined || amountProviderCount === comparedProviderCount
     ? `${amountProviderCount}곳 평균`
     : `${amountProviderCount}곳 평균\u00a0· 확률은 ${comparedProviderCount}곳`;
@@ -1157,6 +1182,186 @@ function forecastAmount(value: number): string {
   return value > 0 && value < 0.01 ? "0.01 mm 미만" : `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 }).format(value)} mm`;
 }
 
+const scoreFormat = new Intl.NumberFormat("ko-KR", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+
+function percentText(value: number | null): string {
+  return value === null ? "미발표" : `${Math.round(value)}%`;
+}
+
+type MmFormat = (value: number) => string;
+
+function mmText(value: number | null, format: MmFormat = forecastAmount): string {
+  return value === null ? "미발표" : format(value);
+}
+
+function blendAmountText(amount: number | null, day: LocalForecastWeekDay | undefined, mm: MmFormat): string {
+  if (amount === null && day?.members.some((member) => member.amountMm !== null)) return "평균 없음";
+  return mmText(amount, mm);
+}
+
+/** Each provider's own numbers for a day, named beside the blend. */
+function DayMembers({ members, label, mm }: { members: LocalForecastWeekDay["members"]; label: string; mm: MmFormat }) {
+  if (members.length === 0) return null;
+  return (
+    <ul className="rp-members" aria-label={`${label} 서비스별 예보`}>
+      {members.map((member) => (
+        <li key={member.id}>
+          <span className="rp-members-name">{member.name}</span>
+          <span className={member.probability === null ? "is-na" : undefined}>{percentText(member.probability)}</span>
+          <span className={member.amountMm === null ? "is-na" : "rp-mm"}>{mmText(member.amountMm, mm)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function shortDate(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}월 ${day}일`;
+}
+
+/**
+ * The tomorrow disclosure: the last seven completed days at the matched station,
+ * scored on matched days only. A leader is named only when one provider alone has
+ * the lowest score; ties, too few days and no record each say so instead.
+ */
+function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHref, onRecord, mm, open }: {
+  record: LocalForecastRecentRecord;
+  blendMode: LocalForecastView["blendMode"];
+  open?: boolean;
+  mm: MmFormat;
+  blend: { probability: number | null; amountMm: number | null };
+  blendLabel: string;
+  recordHref: string;
+  onRecord(event: MouseEvent<HTMLAnchorElement>): void;
+}) {
+  const station = `${record.stationName} 관측소`;
+  const single = record.status === "leader" ? record.leaders[0] : null;
+  const standing = record.status === "leader" ? "1위"
+    : record.status === "tie" ? "공동 1위"
+    : record.status === "insufficient" ? "순위 없음"
+    : "기록 없음";
+  const period = `${shortDate(record.windowStart)}–${shortDate(record.windowEnd)}`;
+  return (
+    <details id="forecast-recent-record" className="rp-record" data-status={record.status} open={open}>
+      <summary>
+        <span className="rp-record-kicker">{station}&nbsp;· 최근 {record.windowDays}일 내일 강수 확률 {standing}</span>
+        <span className="rp-record-lead">
+          {single && <><span className="rp-star" aria-hidden="true">★</span> <b>{single.name}</b> <span className="rp-star" aria-hidden="true">★</span> </>}
+          {record.status === "tie" && <><b>{record.leaders.map((leader) => leader.name).join(" · ")}</b> </>}
+          <span className="rp-record-open">채점 기록 보기</span>
+        </span>
+      </summary>
+      <div className="rp-record-body">
+        <p className="rp-note">
+          {record.status === "absent"
+            ? <>{period}에 채점을 마친 {record.cohortLabel}이 없습니다. 순위를 정하지 않습니다.</>
+            : record.status === "insufficient"
+              ? <>{period}에 채점을 마친 날은 {record.completedDays}일입니다. 두 곳 이상이 같은 날 {record.minimumMatchedDays}일 이상 채점되어야 순위를 정합니다.</>
+              : <>{period} 중 순위에 오른 서비스가 모두 예보한 <b>{record.matchedDays}일</b>을 {record.cohortLabel}으로 채점했습니다. 점수는 낮을수록 실제 비와 가깝습니다.</>}
+        </p>
+        <table className="rp-grades">
+          <caption className="sr-only">{station} 최근 {record.windowDays}일 서비스별 채점</caption>
+          <thead>
+            <tr><th scope="col">순위</th><th scope="col">서비스</th><th scope="col">점수</th><th scope="col">채점한 날</th></tr>
+          </thead>
+          <tbody>
+            {record.grades.map((grade) => (
+              <tr key={grade.id} data-state={grade.state} className={grade.rank === 1 && record.status !== "insufficient" ? "is-first" : undefined}>
+                <td>{grade.rank !== null ? `${grade.rank}위` : grade.state === "none" ? "없음" : record.status === "insufficient" ? "순위 없음" : "제외"}</td>
+                <th scope="row">{grade.name}</th>
+                <td>{grade.brierScore === null ? "채점 없음" : scoreFormat.format(grade.brierScore)}</td>
+                <td>
+                  {grade.state === "ranked" ? `${grade.days}일`
+                    : grade.state === "none" ? "0일"
+                    : record.status === "insufficient" ? `${grade.days}일`
+                    : <>{grade.days}일 <small>날짜가 달라 순위 제외</small></>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="rp-record-forecasts">
+          {record.leaderForecast && (
+            <p className="rp-record-forecast">
+              <span>{record.leaderForecast.name}의 내일 예보</span>
+              {record.leaderForecast.available
+                ? <><b>{percentText(record.leaderForecast.probability)}</b> <span className="rp-mm">{mmText(record.leaderForecast.amountMm, mm)}</span></>
+                : <b className="is-na">이번 응답에 없음</b>}
+            </p>
+          )}
+          <p className="rp-record-forecast is-blend">
+            <span>전체 예보 · {blendLabel}</span>
+            <b>{percentText(blend.probability)}</b> <span className="rp-mm">{blend.amountMm === null ? "평균 없음" : mm(blend.amountMm)}</span>
+          </p>
+        </div>
+        <p className="rp-note">
+          이 순위는 최근 기록을 보여 드릴 뿐이며 비중을 바꾸지 않습니다.{" "}
+          {blend.probability === null ? "이번 응답에는 종합할 확률 예보가 없습니다." : blendMode === "learned" ? "내일 예보의 비중은 최근 60일 채점 규칙으로 정합니다."
+            : blendMode === "seed" ? "지금 내일 예보의 비중은 과거 모델 예보와 관측을 비교한 기록으로 정합니다."
+            : "지금 내일 예보는 응답한 서비스를 같은 비중으로 평균합니다."}
+        </p>
+        <Link id="forecast-recent-record-link" className="local-compare-link" href={recordHref} onClick={onRecord} prefetch={false}>관측소 전체 채점 기록</Link>
+      </div>
+    </details>
+  );
+}
+
+/** Seven days from today, built only from dates a provider published. */
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[]; dateChanged: boolean; mm: MmFormat }) {
+  if (week.length === 0) return null;
+  return (
+    <section className="rp-week" aria-labelledby="week-heading">
+      <div className="rp-section-head">
+        <h2 id="week-heading">{dateChanged ? "이전 응답의 7일 예보" : "7일 예보"}</h2>
+        <span className="local-ribbon-note">하루 강수확률 · 하루 강수량</span>
+      </div>
+      <ol className="rp-week-list">
+        {week.map((day) => (
+          <li key={day.date} className="rp-week-day">
+            <p className="rp-week-when">
+              {/* After midnight the response's 오늘 and 내일 are past; name the weekday instead. */}
+              <b>{dateChanged ? WEEKDAY_LABELS[new Date(`${day.date}T12:00:00+09:00`).getUTCDay()] : day.label}</b> <time dateTime={day.date}>{day.dateLabel}</time>
+            </p>
+            <p className="rp-week-chance">
+              <span className="rp-label">강수확률</span>
+              <strong className={day.probability === null ? "is-na" : undefined}>{percentText(day.probability)}</strong>
+              <small>
+                {day.probabilityProviderCount !== null && day.probabilityProviderCount > 0 && <>확률 {day.probabilityProviderCount}곳{day.probabilityRange ? " · " : ""}</>}
+                {day.probabilityRange
+                  ? Math.round(day.probabilityRange.min) === Math.round(day.probabilityRange.max)
+                    ? <>서비스 모두 {Math.round(day.probabilityRange.max)}%</>
+                    : <>서비스 {Math.round(day.probabilityRange.min)}–{Math.round(day.probabilityRange.max)}%</>
+                  : null}
+              </small>
+            </p>
+            <p className="rp-week-mm">
+              <span className="rp-label">강수량</span>
+              <strong className={day.amountMm === null ? "is-na" : "rp-mm"}>{blendAmountText(day.amountMm, day, mm)}</strong>
+              <small>
+                {day.amountProviderCount > 0 && <>강수량 {day.amountProviderCount}곳{day.amountRange ? " · " : ""}</>}
+                {day.amountRange
+                  ? day.amountRange.min === day.amountRange.max
+                    ? <>서비스 모두 {mm(day.amountRange.max)}</>
+                    : <>서비스 {mm(day.amountRange.min)}–{mm(day.amountRange.max)}</>
+                  : null}
+              </small>
+            </p>
+            <p className="rp-week-basis">
+              {day.probability === null && day.amountMm === null ? "종합 예보 없음" : day.weighting === "performance" ? "성능 가중" : day.weighting === "seed" ? "과거 기록 가중" : "동일 비중"}
+              {day.members.length > 0 && <> · {day.members.flatMap((member) => member.probability !== null ? [member.name]
+                : member.amountMm !== null ? [member.name + " 강수량 " + mm(member.amountMm)] : []).join(", ") || "발표 없음"}</>}
+            </p>
+          </li>
+        ))}
+      </ol>
+      {week.length < 7 && <p className="rp-note">서비스가 발표한 {week.length}일만 표시합니다. 발표되지 않은 날은 만들지 않습니다.</p>}
+    </section>
+  );
+}
+
 function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRefresh, recordHref, onRecord, onCompare, onSelectPeriod, reading, refreshFailed }: {
   forecast: LocalForecastView;
   receivedAt: number;
@@ -1184,9 +1389,15 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   // testing the raw value would report "오늘" while rendering tomorrow's numbers.
   const today = forecast.today ?? null;
   const tomorrow = forecast.recommendation;
+  const week = forecast.week ?? forecastWeek(forecast, forecast.blendMode);
+  const todayWeek = today ? week.find((day) => day.date === today.date) : undefined;
+  const tomorrowWeek = week.find((day) => day.date === forecast.targetDate);
   const comparison = forecast.hourlyComparison;
   const hourly = useHourlyRibbon(comparison, now);
   const answer = comparison && hourly ? modernAnswer({ data: comparison, hourly, forecast }) : null;
+  // One rainfall format per page: the modern answer writes "6.8 mm", the older
+  // single-source page "6.8mm". Every figure on the page follows the one in use.
+  const mm: MmFormat = answer ? forecastAmount : (value) => `${formatMm(value)}mm`;
   const observedAt = forecast.current && Date.parse(forecast.current.observedAt);
   const currentConditions = forecast.current && <>
     <span className="local-strip-temp">{Math.round(forecast.current.temperature)}°</span>
@@ -1194,7 +1405,6 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   </>;
   const currentDate = kstStamp(hourly?.viewedAt ?? Math.max(now, receivedAt)).slice(0, 10);
   const dateChanged = currentDate !== (comparison?.dates[0] ?? kstStamp(receivedAt).slice(0, 10));
-  const laterOutlook = forecast.outlook.filter((reading) => reading.date !== forecast.targetDate);
   const refreshReason = dateChanged ? "날짜가 바뀌어 이전 응답을 표시합니다." : hourly?.refreshReason;
   const timeline = !hourly && dateChanged ? null : forecast.timeline;
   const blocks = timeline?.blocks ?? [];
@@ -1217,71 +1427,12 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
     .filter((probability): probability is number => probability !== null);
   const influenceMax = Math.max(...forecast.influence.map((p) => p.influence), 0);
 
-  // The mm lane exists only when the ribbon's own provider published amounts.
-  // Its scale is the lane's, never the probability's: capped to the wettest
-  // block, floored at 2mm so a drizzle day doesn't render 0.2mm as a tower.
-  const laneAmounts = blocks.map((block) => block.precipSumMm ?? null);
-  const laneVisible = laneAmounts.some((amount) => amount !== null);
-  const laneCapMm = laneVisible
-    ? Math.max(2, Math.ceil(Math.max(...laneAmounts.filter((a): a is number => a !== null))))
-    : 0;
+  const laneCapMm = waterlineCap(blocks.map((block) => block.precipSumMm ?? null));
 
   const hours = publishedHours(blocks);
   const runEndsTomorrow = run !== null && dayOffsets[run.endIndex] > 0;
 
   const amountRange = forecast.tomorrowAmountRange ?? null;
-
-  // The scrub readout (D-08): a lens over one block — every value it shows is
-  // already printed in that block's column, so the floating card is a reading
-  // aid, not the only access, and stays aria-hidden. Pointer sweeps it along
-  // the grid; arrow keys walk it; Escape (or leaving) clears it.
-  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const readoutRef = useRef<HTMLDivElement | null>(null);
-  const scrubbedByKey = useRef(false);
-  const scrubTo = (event: ReactPointerEvent<HTMLDivElement>) => {
-    scrubbedByKey.current = false;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0 || blocks.length === 0) return;
-    const x = Math.min(Math.max(event.clientX - rect.left, 0), rect.width - 1);
-    setScrubIndex(Math.min(blocks.length - 1, Math.floor((x / rect.width) * blocks.length)));
-  };
-  const scrubByKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      setScrubIndex(null);
-      return;
-    }
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
-    scrubbedByKey.current = true;
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    setScrubIndex((current) => {
-      const base = current ?? (delta === 1 ? -1 : blocks.length);
-      return Math.min(blocks.length - 1, Math.max(0, base + delta));
-    });
-  };
-  const scrubbed = scrubIndex !== null ? blocks[scrubIndex] ?? null : null;
-
-  // The lens is centred on its block but held inside the visible chart, which
-  // scrolls sideways on a phone. A block reached by arrow key is scrolled into
-  // view first; one under a pointer is already there.
-  useLayoutEffect(() => {
-    const scroller = scrollerRef.current;
-    const readout = readoutRef.current;
-    if (!scroller || !readout || scrubIndex === null || blocks.length === 0) return;
-    const columnWidth = scroller.scrollWidth / blocks.length;
-    const start = scrubIndex * columnWidth;
-    if (scrubbedByKey.current) {
-      if (start < scroller.scrollLeft) scroller.scrollLeft = start;
-      else if (start + columnWidth > scroller.scrollLeft + scroller.clientWidth) {
-        scroller.scrollLeft = start + columnWidth - scroller.clientWidth;
-      }
-    }
-    const half = readout.offsetWidth / 2;
-    const least = scroller.scrollLeft + half;
-    const most = Math.max(least, scroller.scrollLeft + scroller.clientWidth - half);
-    readout.style.left = `${Math.min(Math.max(start + columnWidth / 2, least), most)}px`;
-  });
 
   return (
     <main className="local-dashboard">
@@ -1363,119 +1514,49 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
         </div>}
       </section>
 
-      {comparison && hourly && <HourlyForecastComparison {...hourly}
+      {comparison && hourly && <HourlyForecastComparison {...hourly} data={comparison} viewedAt={hourly.viewedAt}
         onCompare={onCompare} onSelectPeriod={onSelectPeriod} selectedStart={reading?.period ?? null} restoredScroll={reading?.ribbonLeft} />}
       {!hourly && timeline && (
-        <section className="local-ribbon" aria-labelledby="ribbon-heading">
+        <section className="local-ribbon rp-scroll" aria-labelledby="ribbon-heading">
           <div className="local-ribbon-head">
             <h2 id="ribbon-heading" className="local-ribbon-src">
-              <i aria-hidden />시간대 강수확률&nbsp;· {timeline.sourceName} 단독 예보
+              시간대 강수 예보&nbsp;· {timeline.sourceName} 단독 예보
             </h2>
-            <span className="local-ribbon-note">
-              3시간 블록 {blocks.length}개
-            </span>
+            <span className="local-ribbon-note">3시간 구간 {blocks.length}개</span>
           </div>
-
-          <div className="local-ribbon-scroll" ref={scrollerRef}>
-            {/* is-sweeping: the one arrival animation (D-08) — the recorder
-                prints its trace left→right in block steps, then never moves
-                again. CSS-driven, so prefers-reduced-motion strips it whole. */}
-            <div
-              className={`local-ribbon-grid is-sweeping${laneVisible ? " has-mm" : ""}`}
-              style={{ "--cols": blocks.length } as CSSProperties}
-              tabIndex={0}
-              aria-label="시간대 블록 탐색 · 좌우 화살표로 이동"
-              onPointerMove={scrubTo}
-              onPointerDown={scrubTo}
-              onPointerLeave={() => setScrubIndex(null)}
-              onKeyDown={scrubByKey}
-              onBlur={() => setScrubIndex(null)}
-            >
-              {scrubbed && scrubIndex !== null && (
-                <div
-                  className="local-ribbon-readout"
-                  aria-hidden
-                  ref={readoutRef}
-                >
-                  <b>{scrubbed.label} {scrubbed.rangeLabel}{scrubbed.wet ? "\u00a0· 비 구간" : ""}</b>
-                  <span>
-                    {scrubbed.precipMax === null ? "확률 미발표" : `확률 ${Math.round(scrubbed.precipMax)}%`}
-                    {scrubbed.precipSumMm != null && `\u00a0· 강수 ${formatMm(scrubbed.precipSumMm)}mm`}
-                  </span>
-                </div>
-              )}
+          <p className="rp-legend">위 숫자는 강수확률, 물높이는 강수량만 나타냅니다 <span className="local-keep">(최고 {laneCapMm}mm)</span></p>
+          <div className="local-ribbon-scroll" tabIndex={0} role="region" aria-label="시간대 강수 예보, 좌우로 스크롤할 수 있습니다">
+            <ol className="local-ribbon-grid" style={{ "--cols": blocks.length } as CSSProperties}>
               {blocks.map((block, index) => {
                 const probability = block.precipMax;
                 const empty = probability === null;
                 const isOnset = run !== null && index === run.startIndex;
                 const isPeak = probability !== null && peak !== null && probability === peak.probability;
                 const role = empty ? "dry" : isOnset ? "onset" : isPeak ? "peak" : block.wet ? "wet" : "dry";
+                const amount = block.precipSumMm ?? null;
                 return (
-                  <div
-                    className={`local-ribbon-col${block.wet ? " is-wet" : ""}${block.dayTag ? " is-daybreak" : ""}${scrubIndex === index ? " is-scrubbed" : ""}`}
+                  <li
+                    className={`local-ribbon-col${block.wet ? " is-wet" : ""}${block.dayTag ? " is-daybreak" : ""}`}
                     key={block.rangeLabel}
                   >
-                    {block.dayTag && <span className="local-ribbon-daytag">{block.dayTag}</span>}
+                    <span className="local-hourly-day">{block.dayTag ?? ""}</span>
+                    <span className={`local-ribbon-val rp-chance${empty ? " is-na" : ""}`}>
+                      {probability === null ? "미발표" : <>{Math.round(probability)}<span>%</span></>}
+                    </span>
+                    <Waterline amount={amount} cap={laneCapMm} />
+                    <span className={`local-ribbon-mmval local-hourly-mm${amount === null ? " is-na is-quiet" : ""}`}>
+                      {amount === null ? "미발표" : `${formatMm(amount)}mm`}
+                    </span>
                     <span className="local-ribbon-chead">
                       <span className="local-ribbon-per">{block.label}</span>
                       <span className="local-ribbon-rng">{block.rangeLabel}</span>
                     </span>
-                    <span
-                      className={`local-ribbon-track${empty ? " is-na" : ""}`}
-                      style={{ "--threshold": `${timeline.threshold}%` } as CSSProperties}
-                    >
-                      {index === 0 && (
-                        <span className="local-ribbon-rule" aria-hidden>{timeline.threshold}%</span>
-                      )}
-                      {probability === null
-                        ? <span className="local-ribbon-na">미발표</span>
-                        : (
-                          <span
-                            className={`local-ribbon-bar${probability === 0 ? " is-zero" : ""}`}
-                            style={{ "--h": `${Math.round(probability)}%` } as CSSProperties}
-                          />
-                        )}
-                    </span>
-                    <span className="local-ribbon-cfoot">
-                      <span className={`local-ribbon-val${empty ? " is-na" : ""}`}>
-                        {probability === null ? "미발표" : <>{Math.round(probability)}<span>%</span></>}
-                      </span>
-                      <span className="local-ribbon-hint">{blockHint(block, role)}</span>
-                    </span>
-                    {laneVisible && (
-                      <span className="local-ribbon-mm">
-                        <span className={`local-ribbon-mmval${block.precipSumMm == null ? " is-na" : ""}`}>
-                          {block.precipSumMm == null ? "미발표" : formatMm(block.precipSumMm)}
-                        </span>
-                        <span
-                          className={`local-ribbon-mmtrack${block.precipSumMm == null ? " is-na" : ""}`}
-                          aria-hidden
-                        >
-                          {block.precipSumMm != null && (
-                            <i
-                              className={block.precipSumMm === 0 ? "is-zero" : undefined}
-                              style={{ "--h": `${Math.min(100, Math.round((block.precipSumMm / laneCapMm) * 100))}%` } as CSSProperties}
-                            />
-                          )}
-                        </span>
-                      </span>
-                    )}
-                  </div>
+                    <span className="local-ribbon-hint">{blockHint(block, role)}</span>
+                  </li>
                 );
               })}
-            </div>
-            <div className="local-ribbon-axis" aria-hidden>
-              {blocks.map((block) => <span key={block.rangeLabel}>{block.startHour}</span>)}
-              <span>{blocks[blocks.length - 1].endHour}시</span>
-            </div>
-            {laneVisible && (
-              <div className="local-ribbon-mmlab">
-                <span><i aria-hidden />강수량 mm&nbsp;· 같은 출처&nbsp;· 확률과 다른 축</span>
-                <span>0–{laneCapMm}mm</span>
-              </div>
-            )}
+            </ol>
           </div>
-          <p className="local-ribbon-swipe">← 옆으로 밀어 24시간 전체 보기</p>
         </section>
       )}
 
@@ -1487,7 +1568,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               <h2 id="today-heading" className="local-day-when">
                 {dateChanged || (answer && today.date !== currentDate) ? "이전 예보" : "오늘"} <span>{formatDate(today.date)}</span>
               </h2>
-              <span className="local-tag">{today.probabilityProviderCount != null && `확률 ${today.probabilityProviderCount}곳 · `}동일 비중</span>
+              {today.precipitationProbability !== null && <span className="local-tag">{today.probabilityProviderCount != null && `확률 ${today.probabilityProviderCount}곳 · `}동일 비중</span>}
             </div>
             <div className="local-day-nums">
               <p className="local-day-value">
@@ -1499,7 +1580,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               <p className="local-day-mm">
                 <small className="local-day-metric-label">하루 강수량</small>
                 {today.precipitationAmountMm === null
-                  ? <b className="is-na">미발표</b>
+                  ? <b className="is-na">{blendAmountText(null, todayWeek, mm)}</b>
                   : <b>{answer ? forecastAmount(today.precipitationAmountMm) : `${formatMm(today.precipitationAmountMm)}mm`}</b>}
                 <small>{amountMeta(today.amountProviderCount, today.probabilityProviderCount)}</small>
               </p>
@@ -1512,8 +1593,9 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                 number is always a plain average — claiming otherwise would
                 assert an accuracy nothing has measured. */}
             <p className="local-day-why">
-              이 날짜는 응답한 서비스의 예보를 <b>같은 비중으로 평균했습니다.</b>
+              {today.precipitationProbability !== null ? <>이 날짜는 응답한 서비스의 예보를 <b>같은 비중으로 평균했습니다.</b></> : "종합할 확률 예보가 없습니다."}
             </p>
+            <DayMembers members={todayWeek?.members ?? []} label="오늘" mm={mm} />
           </section>
         )}
 
@@ -1525,10 +1607,10 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <h2 id="tomorrow-heading" className="local-day-when">
               {dateChanged ? "응답 기준" : "내일"} <span>{formatDate(forecast.targetDate)}</span>
             </h2>
-            <span className={`local-tag${weighted ? " is-weighted" : ""}`}>
+            {forecast.comparedProviderCount > 0 && <span className={`local-tag${weighted ? " is-weighted" : ""}`}>
               {forecast.comparedProviderCount}개 서비스{" "}
               {weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}
-            </span>
+            </span>}
           </div>
           <div className="local-day-nums">
             <p className="local-day-value">
@@ -1540,7 +1622,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <p className="local-day-mm">
               <small className="local-day-metric-label">하루 강수량</small>
               {tomorrow.precipitationAmountMm === null
-                ? <b className="is-na">미발표</b>
+                ? <b className="is-na">{blendAmountText(null, tomorrowWeek, mm)}</b>
                 : <b>{answer ? forecastAmount(tomorrow.precipitationAmountMm) : `${formatMm(tomorrow.precipitationAmountMm)}mm`}</b>}
               <small>
                 {/* The extremes are named members, not percentiles — n≤4 cannot
@@ -1548,8 +1630,8 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                     inside the phrase before it, so no line starts with one. */}
                 {amountRange ? <>
                   <span className="local-amount-bound">{amountMeta(tomorrow.amountProviderCount, forecast.comparedProviderCount)}{"\u00a0·"}</span>{" "}
-                  <span className="local-amount-bound">많으면{"\u00a0"}{formatMm(amountRange.maxMm)}mm <span className="local-amount-last"><span className="local-amount-provider">({amountRange.maxName})</span>{"\u00a0·"}</span></span>{" "}
-                  <span className="local-amount-bound">적으면{"\u00a0"}{formatMm(amountRange.minMm)}mm <span className="local-amount-provider">({amountRange.minName})</span></span>
+                  <span className="local-amount-bound">많으면{"\u00a0"}{mm(amountRange.maxMm)} <span className="local-amount-last"><span className="local-amount-provider">({amountRange.maxName})</span>{"\u00a0·"}</span></span>{" "}
+                  <span className="local-amount-bound">적으면{"\u00a0"}{mm(amountRange.minMm)} <span className="local-amount-provider">({amountRange.minName})</span></span>
                 </> : amountMeta(tomorrow.amountProviderCount, forecast.comparedProviderCount)}
               </small>
             </p>
@@ -1559,40 +1641,29 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             <span>{CONDITION_LABELS_KO[tomorrow.condition]}</span>
           </p>
           <p className="local-day-why">
-            {seeded
+            {forecast.comparedProviderCount === 0 ? "종합할 확률 예보가 없습니다." : seeded
               ? "최근 비교 기록이 부족해 과거 모델 예보와 관측을 비교한 결과를 일부 반영했습니다."
               : learned
                 ? <>관측소 {forecast.evidence.station?.name ?? "근처 관측소"}의 <b>비교 기록 {forecast.evidence.benchmark?.sampleCount ?? forecast.evidence.comparisonSampleCount}건</b>을 반영했습니다.</>
                 : "응답한 서비스를 같은 비중으로 평균했습니다."}
           </p>
+          <DayMembers members={tomorrowWeek?.members ?? []} label="내일" mm={mm} />
+          {forecast.recentRecord && !dateChanged && (
+            <RecentRecordDisclosure
+              record={forecast.recentRecord}
+              blend={{ probability: tomorrow.precipitationProbability, amountMm: tomorrow.precipitationAmountMm }}
+              blendLabel={forecast.comparedProviderCount === 0 ? "종합 예보 없음" : `서비스 ${forecast.comparedProviderCount}곳 ${weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}`}
+              recordHref={recordHref}
+              onRecord={onRecord}
+              mm={mm}
+              blendMode={forecast.blendMode}
+              open={reading?.recentRecordOpen}
+            />
+          )}
         </section>
       </div>
 
-        {laterOutlook.length > 0 && (
-          <section className="local-card local-outlook" aria-labelledby="outlook-heading">
-            <div className="local-card-head">
-              <h2 id="outlook-heading">{dateChanged ? "이전 응답의 이후 전망" : "모레부터의 전망"}</h2>
-              <b>동일 비중</b>
-            </div>
-            <div
-              className="local-week"
-              style={{ "--cols": laterOutlook.length, "--cols-narrow": Math.ceil(laterOutlook.length / 2) } as CSSProperties}
-            >
-              {laterOutlook.map((day) => (
-                <div className="local-wd" key={day.date}>
-                  <time className="local-wd-d" dateTime={day.date}>{formatDate(day.date)}</time>
-                  <span className="local-wd-b">
-                    <i style={{ "--h": `${Math.round(day.precipitationProbability ?? 0)}%` } as CSSProperties} />
-                  </span>
-                  <span className="local-wd-v">{probabilityLabel(day.precipitationProbability)}</span>
-                </div>
-              ))}
-            </div>
-            <p className="local-card-why">
-              서비스별 강수확률을 같은 비중으로 평균했습니다.
-            </p>
-          </section>
-        )}
+      <WeekForecast week={week} dateChanged={dateChanged} mm={mm} />
 
       <div className="local-receipts">
       <p className="local-kicker">근거&nbsp;<span>: 이 숫자가 나온 방식</span></p>
@@ -1641,6 +1712,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
 
       <PerformanceEvidence
         evidence={forecast.evidence}
+        recentRecord={forecast.recentRecord ?? null}
         cohortLabel={forecast.cohortLabel}
         recordHref={recordHref}
         onRecord={onRecord}
@@ -1680,7 +1752,9 @@ export default function LocalForecastExperience() {
   const [detailStart, setDetailStart] = useState<number | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [contextWarning, setContextWarning] = useState<string | null>(null);
-  const rawSources = state.kind === "ready" && detailStart !== null ? state.forecast.hourlyComparison?.sources : undefined;
+  // The dashboard's inline comparison also drops a stale series at its deadline,
+  // so the clock wakes for those deadlines on both views.
+  const rawSources = state.kind === "ready" ? state.forecast.hourlyComparison?.sources : undefined;
   const now = useForecastClock(state.kind === "ready", rawSources);
 
   function cancelRequest() {
@@ -1756,6 +1830,7 @@ export default function LocalForecastExperience() {
       period: period ?? entry.reading?.period ?? null,
       ribbonLeft: document.getElementById("hourly-ribbon-scroll")?.scrollLeft ?? entry.reading?.ribbonLeft ?? 0,
       locationDetailsOpen: document.getElementById("forecast-location-details")?.hasAttribute("open") ?? false,
+      recentRecordOpen: document.getElementById("forecast-recent-record")?.hasAttribute("open") ?? false,
     } };
     rememberForecast(next);
     lastEntry.current = next;
