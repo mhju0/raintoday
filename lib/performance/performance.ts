@@ -1,3 +1,4 @@
+import { recentProbabilityLeader } from "./recentLeader.ts";
 import { buildSeedProfile, seedEffectiveWeights } from "./seedScore.ts";
 import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
 import type {
@@ -470,6 +471,15 @@ export function buildRecentPerformanceProfile(input: ProfileInput): RecentPerfor
     effectiveWeights,
     prospectiveBenchmark: currentBenchmark,
     seed: seedProfile.providers,
+    recentLeader: recentProbabilityLeader({
+      stationId: input.stationId,
+      cohort: input.cohort,
+      captures: input.captures,
+      observations: input.observations,
+      asOf: input.asOf,
+      windowDays: policy.reportDays,
+      rainThresholdMm: policy.rainThresholdMm,
+    }),
   };
 }
 
