@@ -460,3 +460,74 @@ test("an unavailable provider's amount never reaches the range", () => {
     maxName: "Open-Meteo",
   });
 });
+
+function day(date: string, probability: number | null, members: Array<[string, number | null, number | null]>) {
+  return {
+    date,
+    precipitationProbability: probability,
+    probabilityProviderCount: members.filter(([, chance]) => chance !== null).length,
+    precipitationAmountMm: null,
+    amountProviderCount: 0,
+    temperatureMax: 20,
+    temperatureMin: 10,
+    condition: "cloudy" as const,
+    members: members.map(([id, chance, amountMm]) => ({ id: id as "kma", name: id, probability: chance, amountMm })),
+  };
+}
+
+test("the week keeps only published days from today, names members and their spread", () => {
+  const view = toLocalForecastView(response({
+    today: day("2026-08-14", 30, [["open-meteo", 20, 1], ["kma", 40, null]]),
+    outlook: [
+      day("2026-08-15", 68, [["open-meteo", 80, 5], ["kma", 50, null]]),
+      // 08-16 was published by nobody: it must stay absent, not become a blank day.
+      day("2026-08-17", 10, [["open-meteo", 10, 0]]),
+      day("2026-08-21", 10, [["open-meteo", 10, 0]]),
+    ],
+  }));
+  assert.deepEqual(view.week.map((entry) => [entry.date, entry.label, entry.weighting]), [
+    ["2026-08-14", "오늘", "equal"],
+    ["2026-08-15", "내일", "performance"],
+    ["2026-08-17", "월", "equal"],
+  ]);
+  assert.deepEqual(view.week[0].probabilityRange, { min: 20, max: 40 });
+  assert.equal(view.week[0].amountRange, null);
+  assert.equal(view.week[2].probabilityRange, null);
+  assert.deepEqual(view.week[1].members.map((member) => member.name), ["Open-Meteo", "기상청"]);
+  assert.equal(view.week[1].dateLabel, "8월 15일");
+});
+
+test("the recent record names a single leader and that leader's own forecast", () => {
+  const input = response();
+  input.performance.profile!.recentLeader = {
+    windowStart: "2026-08-07", windowEnd: "2026-08-13", windowDays: 7, completedDays: 6, matchedDays: 6,
+    minimumMatchedDays: 4, status: "leader", leaders: ["open-meteo"],
+    grades: [
+      { provider: "open-meteo", state: "ranked", brierScore: 0.05, days: 6, rank: 1 },
+      { provider: "kma", state: "ranked", brierScore: 0.09, days: 6, rank: 2 },
+      { provider: "pirate-weather", state: "none", brierScore: null, days: 0, rank: null },
+    ],
+  };
+  const record = toLocalForecastView(input).recentRecord!;
+  assert.equal(record.stationName, "서울");
+  assert.deepEqual(record.leaders, [{ id: "open-meteo", name: "Open-Meteo" }]);
+  assert.deepEqual(record.leaderForecast, { name: "Open-Meteo", probability: 80, amountMm: 5, available: true });
+  assert.deepEqual(record.grades.map((grade) => grade.name), ["Open-Meteo", "기상청", "Pirate Weather"]);
+});
+
+test("a tie, too little evidence or no station never produce a leader forecast", () => {
+  for (const status of ["tie", "insufficient", "absent"] as const) {
+    const input = response();
+    input.performance.profile!.recentLeader = {
+      windowStart: "2026-08-07", windowEnd: "2026-08-13", windowDays: 7, completedDays: 5,
+      matchedDays: status === "tie" ? 5 : 0, minimumMatchedDays: 4, status,
+      leaders: status === "tie" ? ["open-meteo", "kma"] : [],
+      grades: [],
+    };
+    assert.equal(toLocalForecastView(input).recentRecord!.leaderForecast, null);
+  }
+  const unmatched = response({ performance: { status: "unavailable", reason: "no-eligible-station", station: null, profile: null } });
+  assert.equal(toLocalForecastView(unmatched).recentRecord, null);
+  // A profile built before the ranking existed shows no record rather than an empty one.
+  assert.equal(toLocalForecastView(response()).recentRecord, null);
+});

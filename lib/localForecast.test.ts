@@ -105,6 +105,11 @@ test("local forecast targets the user's coordinate and applies only recent local
     temperatureMax: 31,
     temperatureMin: 24,
     condition: "rain",
+    // Each provider's own numbers ride beside the blend, by name.
+    members: [
+      { id: "open-meteo", name: "open-meteo", probability: 80, amountMm: 5 },
+      { id: "kma", name: "kma", probability: 50, amountMm: null },
+    ],
   }]);
   assert.equal(response.performance.status, "active");
   assert.equal(response.performance.station?.distanceKm, 6.2);
