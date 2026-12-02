@@ -519,6 +519,12 @@ test("the recent record names a single leader and that leader's own forecast", (
   assert.deepEqual(record.leaders, [{ id: "open-meteo", name: "Open-Meteo" }]);
   assert.deepEqual(record.leaderForecast, { name: "Open-Meteo", probability: 80, amountMm: 5, available: true });
   assert.deepEqual(record.grades.map((grade) => grade.name), ["Open-Meteo", "기상청", "Pirate Weather"]);
+  const leader = input.providers.find((provider) => provider.id === "open-meteo")!;
+  leader.probability = null;
+  leader.available = false;
+  assert.deepEqual(toLocalForecastView(input).recentRecord?.leaderForecast, {
+    name: "Open-Meteo", probability: null, amountMm: 5, available: true,
+  });
 });
 
 test("a tie, too little evidence or no station never produce a leader forecast", () => {

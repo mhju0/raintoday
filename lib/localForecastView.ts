@@ -304,6 +304,49 @@ function spread(values: readonly (number | null)[]): { min: number; max: number 
   return numbers.length >= 2 ? { min: Math.min(...numbers), max: Math.max(...numbers) } : null;
 }
 
+export function forecastWeek(
+  response: Pick<LocalForecastResponse, "today" | "targetDate" | "outlook">,
+  blendMode: LocalForecastView["blendMode"],
+): LocalForecastWeekDay[] {
+  // The week starts on the response's own today, which is the day before its
+  // target date, and keeps only dates a provider actually published.
+  const weekStart = response.targetDate ? addDays(response.targetDate, -1) : response.today?.date ?? null;
+  const weekDays = weekStart
+    ? [response.today, ...response.outlook]
+      .filter((day): day is NonNullable<typeof day> => day !== null && day !== undefined)
+      .filter((day) => day.date >= weekStart && day.date <= addDays(weekStart, 6))
+    : [];
+  return Array.from(new Map(weekDays.map((day) => [day.date, day])).values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => {
+      const members = (day.members ?? []).map((member) => ({
+        id: member.id,
+        name: providerDisplayName(member.id, member.name),
+        probability: member.probability,
+        amountMm: member.amountMm,
+      }));
+      const [, month, date] = day.date.split("-").map(Number);
+      const weekday = WEEKDAYS[new Date(`${day.date}T12:00:00+09:00`).getUTCDay()];
+      return {
+        date: day.date,
+        label: day.date === weekStart ? "오늘" : day.date === response.targetDate ? "내일" : weekday,
+        dateLabel: `${month}월 ${date}일`,
+        probability: day.precipitationProbability,
+        probabilityProviderCount: day.probabilityProviderCount ?? null,
+        amountMm: day.precipitationAmountMm,
+        amountProviderCount: day.amountProviderCount,
+        probabilityRange: spread(members.map((member) => member.probability)),
+        // The spread beside the blend covers the blend's own amount contributors:
+        // a provider with an amount but no chance is listed, never in the range.
+        amountRange: spread(members.map((member) => member.probability === null ? null : member.amountMm)),
+        weighting: day.date !== response.targetDate || blendMode === "equal"
+          ? "equal"
+          : blendMode === "seed" ? "seed" : "performance",
+        members,
+      };
+    });
+}
+
 /** Project the server response onto the flat contract the page renders. */
 export function toLocalForecastView(response: LocalForecastResponse): LocalForecastView {
   const displayName = (id: string): string =>
@@ -355,43 +398,7 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
       : response.performance.status === "active"
         ? "learned"
         : "equal";
-  // The week starts on the response's own today, which is the day before its
-  // target date, and keeps only dates a provider actually published.
-  const weekStart = response.targetDate ? addDays(response.targetDate, -1) : response.today?.date ?? null;
-  const weekDays = weekStart
-    ? [response.today, ...response.outlook]
-      .filter((day): day is NonNullable<typeof day> => day !== null && day !== undefined)
-      .filter((day) => day.date >= weekStart && day.date <= addDays(weekStart, 6))
-    : [];
-  const week: LocalForecastWeekDay[] = Array.from(new Map(weekDays.map((day) => [day.date, day])).values())
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((day) => {
-      const members = (day.members ?? []).map((member) => ({
-        id: member.id,
-        name: displayName(member.id),
-        probability: member.probability,
-        amountMm: member.amountMm,
-      }));
-      const [, month, date] = day.date.split("-").map(Number);
-      const weekday = WEEKDAYS[new Date(`${day.date}T12:00:00+09:00`).getUTCDay()];
-      return {
-        date: day.date,
-        label: day.date === weekStart ? "오늘" : day.date === response.targetDate ? "내일" : weekday,
-        dateLabel: `${month}월 ${date}일`,
-        probability: day.precipitationProbability,
-        probabilityProviderCount: day.probabilityProviderCount ?? null,
-        amountMm: day.precipitationAmountMm,
-        amountProviderCount: day.amountProviderCount,
-        probabilityRange: spread(members.map((member) => member.probability)),
-        // The spread beside the blend covers the blend's own amount contributors:
-        // a provider with an amount but no chance is listed, never in the range.
-        amountRange: spread(members.map((member) => member.probability === null ? null : member.amountMm)),
-        weighting: day.date !== response.targetDate || blendMode === "equal"
-          ? "equal"
-          : blendMode === "seed" ? "seed" : "performance",
-        members,
-      };
-    });
+  const week = forecastWeek(response, blendMode);
   const leaderRecord = profile?.recentLeader;
   const recentRecord: LocalForecastRecentRecord | null = response.performance.station && leaderRecord
     ? (() => {
@@ -420,8 +427,8 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
             ? {
                 name: displayName(single),
                 probability: leaderRow?.available ? leaderRow.probability : null,
-                amountMm: leaderRow?.available ? leaderRow.amountMm : null,
-                available: Boolean(leaderRow?.available),
+                amountMm: leaderRow?.amountMm ?? null,
+                available: Boolean(leaderRow?.available || leaderRow?.amountMm != null),
               }
             : null,
         };

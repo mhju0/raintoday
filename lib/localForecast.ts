@@ -169,7 +169,7 @@ function buildForecastDay(
   profile: RecentPerformanceProfile | null,
 ): LocalForecastDay | null {
   const { rows, forecasts } = selectComparedForecasts(snapshots, date);
-  const primary = rows.find((row) => row.available);
+  const primary = rows.find((row) => row.available) ?? rows.find((row) => row.amountMm !== null);
   if (!primary) return null;
   const blend = blendPrecipitation(forecasts, profile);
   return {

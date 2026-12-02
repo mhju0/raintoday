@@ -10,6 +10,7 @@ import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import type { TimelineReading } from "@/lib/forecast/rainWindow";
 import {
   RAIN_ONSET_PROBABILITY,
+  forecastWeek,
   type LocalForecastRecentRecord,
   type LocalForecastTimelineBlock,
   type LocalForecastView,
@@ -1345,7 +1346,8 @@ function WeekForecast({ week, dateChanged, mm }: { week: LocalForecastWeekDay[];
             </p>
             <p className="rp-week-basis">
               {day.weighting === "performance" ? "성능 가중" : day.weighting === "seed" ? "과거 기록 가중" : "동일 비중"}
-              {day.members.length > 0 && <> · {day.members.filter((member) => member.probability !== null).map((member) => member.name).join(", ") || "발표 없음"}</>}
+              {day.members.length > 0 && <> · {day.members.flatMap((member) => member.probability !== null ? [member.name]
+                : member.amountMm !== null ? [member.name + " 강수량 " + mm(member.amountMm)] : []).join(", ") || "발표 없음"}</>}
             </p>
           </li>
         ))}
@@ -1382,8 +1384,9 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   // testing the raw value would report "오늘" while rendering tomorrow's numbers.
   const today = forecast.today ?? null;
   const tomorrow = forecast.recommendation;
-  const todayWeek = today ? forecast.week?.find((day) => day.date === today.date) : undefined;
-  const tomorrowWeek = forecast.week?.find((day) => day.date === forecast.targetDate);
+  const week = forecast.week ?? forecastWeek(forecast, forecast.blendMode);
+  const todayWeek = today ? week.find((day) => day.date === today.date) : undefined;
+  const tomorrowWeek = week.find((day) => day.date === forecast.targetDate);
   const comparison = forecast.hourlyComparison;
   const hourly = useHourlyRibbon(comparison, now);
   const answer = comparison && hourly ? modernAnswer({ data: comparison, hourly, forecast }) : null;
@@ -1655,7 +1658,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
         </section>
       </div>
 
-      <WeekForecast week={forecast.week ?? []} dateChanged={dateChanged} mm={mm} />
+      <WeekForecast week={week} dateChanged={dateChanged} mm={mm} />
 
       <div className="local-receipts">
       <p className="local-kicker">근거&nbsp;<span>: 이 숫자가 나온 방식</span></p>

@@ -206,7 +206,7 @@ type ProviderPeriod = { text: string; note?: string; numeric: boolean };
 function providerPeriodChance(data: HourlyComparison, source: HourlyProviderSeries, block: HourlyRibbonBlock): ProviderPeriod {
   if (!HOURLY_ALIGNMENT[source.id].chance) return { text: "시각 기준 다름", note: "비교 화면에서 원래 시각으로 확인", numeric: false };
   const hours = block.hours.filter((row) => row.state === "complete");
-  if (hours.length === 0) return { text: "지난 시간", numeric: false };
+  if (hours.length === 0) return { text: block.hours.some((row) => row.state === "in-progress") ? "남은 온전한 시간 없음" : "지난 시간", numeric: false };
   const values = hours.map((row) => hourlySourceReading(data, source, row.start, "chance")?.value ?? null);
   const numbers = values.filter((value): value is number => typeof value === "number");
   if (numbers.length === 0) return { text: values.includes("invalid") ? "값 확인 불가" : "미발표", numeric: false };
@@ -225,6 +225,7 @@ function providerPeriodAmount(data: HourlyComparison, source: HourlyProviderSeri
   if (values.every((value) => typeof value === "number")) {
     return { text: amountText((values as number[]).reduce((sum, value) => sum + value, 0)), numeric: true };
   }
+  if (values.includes("invalid")) return { text: "값 확인 불가", numeric: false };
   if (values.some((value) => value !== null && typeof value === "object")) return { text: "구간 예보", note: "합산하지 않음", numeric: false };
   if (values.every((value) => value === null)) return { text: "미발표", numeric: false };
   return { text: "합계 없음", note: "일부 시간 미발표", numeric: false };
