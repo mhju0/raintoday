@@ -106,7 +106,9 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         // Contrast of the type that carries the numbers, in this theme.
         for (const selector of [".rp-chance", ".local-hourly-mm:not(.is-quiet)", ".rp-record-kicker", ".rp-record-open",
-          ".rp-grades td", ".rp-week strong", ".rp-week small", ".rp-legend", "#forecast-heading"]) {
+          ".rp-grades td", ".rp-week strong", ".rp-week small", ".rp-legend", "#forecast-heading",
+          ".local-hourly-steps button:not([aria-disabled=true])", "#forecast-compare",
+          ".rp-leader-link", ".rp-leader-link strong", ".rp-leader-action"]) {
           await expect.poll(() => textContrast(page, selector), selector).toBeGreaterThanOrEqual(4.5);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
@@ -193,6 +195,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("a tie names both providers and no stars", async ({ page }) => {
   await open(page, tie);
+  await expect(page.getByRole("button", { name: /Open-Meteo · 기상청 공동 1위/ })).toBeVisible();
   const summary = page.locator("details.rp-record summary");
   await expect(summary).toHaveText(/공동 1위\s*Open-Meteo · 기상청 채점 기록 보기/);
   await expect(summary.locator(".rp-star")).toHaveCount(0);
@@ -204,6 +207,7 @@ test("a tie names both providers and no stars", async ({ page }) => {
 
 test("too few matched days ranks nobody", async ({ page }) => {
   await open(page, insufficient);
+  await expect(page.locator(".rp-leader-link")).toHaveCount(0);
   const summary = page.locator("details.rp-record summary");
   await expect(summary).toHaveText(/순위 없음\s*채점 기록 보기/);
   await summary.click();
@@ -213,8 +217,59 @@ test("too few matched days ranks nobody", async ({ page }) => {
 
 test("without a matched station there is no disclosure and the week still reads", async ({ page }) => {
   await open(page, noStation);
+  await expect(page.locator(".rp-leader-link")).toHaveCount(0);
   await expect(page.locator("details.rp-record")).toHaveCount(0);
   await expect(page.locator(".rp-week-day")).toHaveCount(7);
+});
+
+test("the first screen's ranked provider opens and focuses the existing record", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page, leader);
+  const shortcut = page.getByRole("button", { name: /Pirate Weather 1위 · 최근 7일 내일 강수확률 예보 채점 기록 보기/ });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(shortcut).toBeInViewport({ ratio: 1 });
+  const position = await shortcut.getByText("Pirate Weather", { exact: true }).boundingBox();
+  expect(position!.y + position!.height).toBeLessThanOrEqual(332);
+  await expect(page.locator("#forecast-compare")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".rp-chance").first()).toBeInViewport({ ratio: 1 });
+  await shortcut.press("Enter");
+  const record = page.locator("#forecast-recent-record");
+  await expect(record).toHaveAttribute("open", "");
+  await expect(record.locator("summary")).toBeFocused();
+  await expect(record.locator("summary")).toBeInViewport({ ratio: 1 });
+  await expect(record.locator(".rp-grades")).toBeVisible();
+});
+
+test("the ranking goes beside the forecast notes only when there is room", async ({ page }) => {
+  await open(page, tie);
+  await page.evaluate(() => document.fonts.ready);
+  const summary = page.locator(".local-answer-summary");
+  for (const { width, textSize, sideBySide } of [
+    { width: 768, textSize: 100, sideBySide: false },
+    { width: 980, textSize: 100, sideBySide: true },
+    { width: 1440, textSize: 100, sideBySide: true },
+    { width: 1440, textSize: 200, sideBySide: false },
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, textSize);
+    await expect.poll(() => summary.evaluate((element) => {
+      const rank = element.querySelector(".rp-leader-link")!.getBoundingClientRect();
+      const notes = element.querySelector(".local-answer-notes")!.getBoundingClientRect();
+      return rank.left >= notes.right + 16 && Math.abs(rank.top - notes.top) <= 12;
+    })).toBe(sideBySide);
+    const layout = await summary.evaluate((element) => {
+      const shortcut = element.querySelector(".rp-leader-link")!;
+      const rank = shortcut.getBoundingClientRect();
+      const notes = element.querySelector(".local-answer-notes")!.getBoundingClientRect();
+      return {
+        stackFits: rank.bottom <= notes.top,
+        buttonFits: shortcut.scrollWidth <= shortcut.clientWidth,
+        pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    if (!sideBySide) expect(layout.stackFits).toBe(true);
+    expect(layout.buttonFits && layout.pageFits).toBe(true);
+  }
 });
 
 test("returning from the record link reopens tomorrow's disclosure and focuses the link", async ({ page }) => {

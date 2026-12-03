@@ -2793,6 +2793,12 @@ body {
   padding-block-end: 0.5rem;
 }
 
+.local-hourly .local-ribbon-src {
+  padding: 0;
+  border: 0;
+  font-weight: 650;
+}
+
 .local-hourly-actions,
 .local-hourly-steps {
   display: flex;
@@ -2809,9 +2815,9 @@ body {
 .local-hourly-actions .local-compare-link {
   min-inline-size: 44px;
   min-block-size: 44px;
-  padding-inline: 0.5rem;
-  border: 1px solid var(--local-line-2);
-  border-radius: 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--local-panel);
   color: var(--local-accent);
 }
 
@@ -2820,14 +2826,17 @@ body {
   max-inline-size: 100%;
   align-content: center;
   padding-block: 0.35rem;
+  padding-inline: 0.8rem;
   font-size: var(--t-body);
 }
 
 .local-hourly-steps button {
   cursor: pointer;
+  padding-inline: 0.5rem;
 }
 
 .local-hourly-steps button[aria-disabled="true"] {
+  background: transparent;
   color: var(--local-dim);
   cursor: default;
 }
@@ -2835,7 +2844,13 @@ body {
 .local-hourly-steps button:not([aria-disabled="true"]):is(:hover, :active),
 .local-hourly-actions .local-compare-link:is(:hover, :active) {
   border-color: var(--local-accent-deep);
-  background: var(--local-panel);
+  background: var(--local-panel-2);
+}
+
+.local-hourly-actions :is(button, a):focus-visible,
+.rp-leader-link:focus-visible {
+  outline: 2px solid var(--local-focus);
+  outline-offset: 2px;
 }
 
 .local-ribbon-grid.local-hourly-grid {
@@ -3417,8 +3432,67 @@ body {
   color: var(--local-muted);
 }
 
-/* The tomorrow disclosure: a compact native <details> whose whole summary row
-   is the button. Stars are decorative and hidden from assistive technology. */
+.rp-leader-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.55rem;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  margin-block-start: 0.6rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--local-line);
+  border-radius: 0.9rem;
+  background: var(--local-panel);
+  color: var(--local-ink-2);
+  font-size: var(--t-label);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rp-leader-link strong {
+  color: var(--local-ink);
+  font-size: var(--t-body);
+}
+
+.rp-leader-action {
+  color: var(--local-accent);
+}
+
+.rp-leader-link:hover {
+  border-color: var(--local-accent-deep);
+}
+
+@container (min-width: 57rem) {
+  .local-answer-summary:has(> .rp-leader-link) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+    column-gap: 2rem;
+    align-items: start;
+  }
+
+  .local-answer-notes {
+    grid-area: 1 / 1;
+  }
+
+  .rp-leader-link {
+    grid-area: 1 / 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    margin-block-start: 0.4rem;
+  }
+
+  .rp-leader-context {
+    grid-column: 1 / -1;
+  }
+
+  .rp-leader-action {
+    grid-area: 1 / 2;
+  }
+}
+
+/* The tomorrow disclosure uses the whole summary row as its control. */
 .rp-record {
   margin-block-start: 1rem;
   border: 1px solid var(--local-line-2);
