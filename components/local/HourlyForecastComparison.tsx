@@ -340,10 +340,9 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
         <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
           onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
       </div>
-      <p className="rp-legend">위 숫자는 강수확률, 물높이는 강수량만 나타냅니다 <span className="local-keep">(최고 {cap} mm)</span></p>
       <p id="local-hourly-keys" className="sr-only">좌우 화살표로 이동하고 Home과 End 키로 처음과 마지막 구간을 확인할 수 있습니다.</p>
       <div id="hourly-ribbon-scroll" ref={scroller} className="local-ribbon-scroll">
-        <ol className="local-ribbon-grid local-hourly-grid" role="list" aria-label="연속된 3시간 구간 8개" aria-describedby="local-hourly-keys"
+        <ol className="local-ribbon-grid local-hourly-grid" role="list" aria-label="연속된 3시간 구간 8개" aria-describedby="local-hourly-legend local-hourly-keys"
           style={{ "--cols": 8 } as CSSProperties}>
           {blocks.map((block, index) => {
             const { start, end, peak, chanceHours, completeHours } = block;
@@ -379,6 +378,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
           })}
         </ol>
       </div>
+      <p id="local-hourly-legend" className="rp-legend">숫자는 시간별 최고 강수확률, 물높이는 강수량입니다.</p>
       <p className="local-hourly-readout" role="status">
         {selectionExpired && <>선택했던 시간대가 범위를 벗어나 지금 시간대를 표시합니다.{" "}</>}
         <b>{periodLabel}</b> · 최고 확률 {probability(selected.peak)} · 강수량{" "}
@@ -391,7 +391,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
           확률은 각 구간의 시간별 서비스 평균 중 최고값입니다. <b>{RAIN_ONSET_PROBABILITY}% 이상</b>이면 비 가능성을 표시합니다.
         </p>
         <p className="local-hourly-note">
-          물높이와 강수량은 온전한 세 시간의 평균값이 모두 있을 때 합산합니다. 빗금은 합계가 없는 구간입니다. 지난 시간과 진행 중인 시간은 평균에서 제외합니다.
+          물높이의 눈금 상한은 <span className="local-keep">{cap} mm</span>입니다. 강수량은 온전한 세 시간의 평균값이 모두 있을 때 합산합니다. 빗금은 합계가 없는 구간입니다. 지난 시간과 진행 중인 시간은 평균에서 제외합니다.
           {!hasAverage && " 같은 시간에 두 곳 이상 발표한 수치가 있어야 평균을 표시합니다."}
         </p>
       </details>

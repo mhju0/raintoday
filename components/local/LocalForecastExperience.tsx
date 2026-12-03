@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from "react";
 import { CONDITION_LABELS_KO } from "@/lib/conditions";
 import { EXAMPLE_FORECAST_LOCATIONS } from "@/lib/exampleLocations";
 import { periodNameForHour } from "@/lib/forecast/blocks";
@@ -1225,10 +1225,11 @@ function shortDate(date: string): string {
  * scored on matched days only. A leader is named only when one provider alone has
  * the lowest score; ties, too few days and no record each say so instead.
  */
-function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHref, onRecord, mm, open }: {
+function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHref, onRecord, mm, open, disclosureRef }: {
   record: LocalForecastRecentRecord;
   blendMode: LocalForecastView["blendMode"];
   open?: boolean;
+  disclosureRef: Ref<HTMLDetailsElement>;
   mm: MmFormat;
   blend: { probability: number | null; amountMm: number | null };
   blendLabel: string;
@@ -1243,7 +1244,7 @@ function RecentRecordDisclosure({ record, blend, blendLabel, blendMode, recordHr
     : "기록 없음";
   const period = `${shortDate(record.windowStart)}–${shortDate(record.windowEnd)}`;
   return (
-    <details id="forecast-recent-record" className="rp-record" data-status={record.status} open={open}>
+    <details ref={disclosureRef} id="forecast-recent-record" className="rp-record" data-status={record.status} open={open}>
       <summary>
         <span className="rp-record-kicker">{station}&nbsp;· 최근 {record.windowDays}일 내일 강수 확률 {standing}</span>
         <span className="rp-record-lead">
@@ -1376,6 +1377,7 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   reading: ForecastEntry["reading"];
   refreshFailed: boolean;
 }) {
+  const recentRecordDisclosure = useRef<HTMLDetailsElement>(null);
   const locationDescription = describeForecastLocationSelection(selection);
   const locationMeta = selection.kind === "area" || forecast.locationName === DEVICE_PLACEHOLDER_NAME
     ? locationDescription.precision : `${locationDescription.source}\u00a0· ${locationDescription.precision}`;
@@ -1405,6 +1407,8 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
   </>;
   const currentDate = kstStamp(hourly?.viewedAt ?? Math.max(now, receivedAt)).slice(0, 10);
   const dateChanged = currentDate !== (comparison?.dates[0] ?? kstStamp(receivedAt).slice(0, 10));
+  const recentRecord = dateChanged ? null : forecast.recentRecord;
+  const rankedRecord = recentRecord?.status === "leader" || recentRecord?.status === "tie" ? recentRecord : null;
   const refreshReason = dateChanged ? "날짜가 바뀌어 이전 응답을 표시합니다." : hourly?.refreshReason;
   const timeline = !hourly && dateChanged ? null : forecast.timeline;
   const blocks = timeline?.blocks ?? [];
@@ -1467,51 +1471,71 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
             ? <RainSentence run={run} endsTomorrow={runEndsTomorrow} peak={peak} hours={hours} />
             : <HeadlineDay day={today ?? tomorrow} label={today ? "오늘" : "내일"} />}
         </h1>
-        {!hourly && timeline && (
-          <p className="local-answer-sub">
-            {peak && <span>최대 <b className="is-wet">{Math.round(peak.probability)}%</b>&nbsp;· {peak.rangeLabel}</span>}
-            {run && <span>지속 <b>{run.durationHours}시간</b></span>}
-            {/* The total is the run's own sum from the ribbon's provider — the same
-                claim as the window itself. It appears only when the series saw the
-                rain stop AND every block in the run published an amount: an open run
-                or a partial sum would claim a total the data never stated. */}
-            {run?.endsWithinWindow && run.sumMm != null && (
-              <span className="local-answer-total">구간 합계 <b>{
-                // A total that rounds to 0 would read "비 예상 … 0mm", which
-                // contradicts itself; state it as the bound it is.
-                formatMm(run.sumMm) === "0" ? "0.1mm 미만" : `${formatMm(run.sumMm)}mm`
-              }</b></span>
-            )}
-            {tomorrow.precipitationAmountMm !== null && (
-              <span>내일 예상 강수량 <b>{formatMm(tomorrow.precipitationAmountMm)}mm</b></span>
-            )}
-            <span>{timeline.threshold}% 이상인 시간대를 비 예상 구간으로 봅니다</span>
-          </p>
-        )}
-        {answer ? answer.note && <p className="local-answer-action">{answer.note}</p> : !dateChanged && <p className="local-answer-action">
-          {timeline
-            ? umbrellaAdvice({ blocks, dayOffsets, threshold: timeline.threshold, run, endsTomorrow: runEndsTomorrow, today, beforeNoon: Number(kstStamp(now).slice(11, 13)) < 12 })
-            : rainAction(
-              (today ?? tomorrow).precipitationProbability,
-              (today ?? tomorrow).precipitationAmountMm,
-              RAIN_ONSET_PROBABILITY,
-            )}
-          {!hourly && laterRun && run && !run.startsTomorrow && (
-            <> 이후 <span className="local-keep">{laterRun.startsTomorrow ? "내일 " : ""}{clockLabel(laterRun.startHour)}부터</span> 다시 비가 예상됩니다.</>
+        <div className="local-answer-summary">
+          {rankedRecord && (
+            <button className="rp-leader-link" type="button" aria-controls="forecast-recent-record" onClick={() => {
+              const disclosure = recentRecordDisclosure.current;
+              if (!disclosure) return;
+              disclosure.open = true;
+              disclosure.querySelector("summary")?.focus({ preventScroll: true });
+              disclosure.scrollIntoView({ block: "start" });
+            }}>
+              <strong>{rankedRecord.leaders.map((leader) => leader.name).join(" · ")} {rankedRecord.status === "tie" ? "공동 1위" : "1위"}</strong>
+              <span className="rp-leader-context">
+                <span>{rankedRecord.stationName} 관측소 · {rankedRecord.cohortLabel}</span>
+                <span>최근 {rankedRecord.windowDays}일 중 공통 {rankedRecord.matchedDays}일 · 내일 강수확률 채점</span>
+              </span>
+              <span className="rp-leader-action">채점 기록 보기 <span aria-hidden="true">↓</span></span>
+            </button>
           )}
-        </p>}
-        {answer?.disagreement && <p className="local-hourly-note">{answer.disagreement}</p>}
-        {comparison && <p className="local-hourly-note">예보 응답 시각{" "}
-          <time dateTime={new Date(comparison.asOf).toISOString()}>{kstStamp(comparison.asOf).replace("T", " ")} KST</time>
-          {answer?.coverage && <> · {answer.coverage}</>}
-        </p>}
-        {!comparison && dateChanged && <p className="local-hourly-note">이 화면에서 받은 시각{" "}
-          <time dateTime={new Date(receivedAt).toISOString()}>{kstStamp(receivedAt).replace("T", " ")} KST</time>
-        </p>}
-        {(refreshReason || refreshFailed) && <div className="local-error-actions">
-          <p className="local-hourly-note" role={dateChanged && !refreshFailed ? undefined : "status"}>{refreshFailed ? "새 예보를 불러오지 못해 이전 예보를 표시합니다." : refreshReason}</p>
-          <button type="button" id="forecast-refresh" onClick={onRefresh}>{refreshFailed ? "다시 시도" : "예보 다시 불러오기"}</button>
-        </div>}
+          <div className="local-answer-notes">
+            {!hourly && timeline && (
+              <p className="local-answer-sub">
+                {peak && <span>최대 <b className="is-wet">{Math.round(peak.probability)}%</b>&nbsp;· {peak.rangeLabel}</span>}
+                {run && <span>지속 <b>{run.durationHours}시간</b></span>}
+                {/* The total is the run's own sum from the ribbon's provider — the same
+                    claim as the window itself. It appears only when the series saw the
+                    rain stop AND every block in the run published an amount: an open run
+                    or a partial sum would claim a total the data never stated. */}
+                {run?.endsWithinWindow && run.sumMm != null && (
+                  <span className="local-answer-total">구간 합계 <b>{
+                    // A total that rounds to 0 would read "비 예상 … 0mm", which
+                    // contradicts itself; state it as the bound it is.
+                    formatMm(run.sumMm) === "0" ? "0.1mm 미만" : `${formatMm(run.sumMm)}mm`
+                  }</b></span>
+                )}
+                {tomorrow.precipitationAmountMm !== null && (
+                  <span>내일 예상 강수량 <b>{formatMm(tomorrow.precipitationAmountMm)}mm</b></span>
+                )}
+                <span>{timeline.threshold}% 이상인 시간대를 비 예상 구간으로 봅니다</span>
+              </p>
+            )}
+            {answer ? answer.note && <p className="local-answer-action">{answer.note}</p> : !dateChanged && <p className="local-answer-action">
+              {timeline
+                ? umbrellaAdvice({ blocks, dayOffsets, threshold: timeline.threshold, run, endsTomorrow: runEndsTomorrow, today, beforeNoon: Number(kstStamp(now).slice(11, 13)) < 12 })
+                : rainAction(
+                  (today ?? tomorrow).precipitationProbability,
+                  (today ?? tomorrow).precipitationAmountMm,
+                  RAIN_ONSET_PROBABILITY,
+                )}
+              {!hourly && laterRun && run && !run.startsTomorrow && (
+                <> 이후 <span className="local-keep">{laterRun.startsTomorrow ? "내일 " : ""}{clockLabel(laterRun.startHour)}부터</span> 다시 비가 예상됩니다.</>
+              )}
+            </p>}
+            {answer?.disagreement && <p className="local-hourly-note">{answer.disagreement}</p>}
+            {comparison && <p className="local-hourly-note">예보 응답 시각{" "}
+              <time dateTime={new Date(comparison.asOf).toISOString()}>{kstStamp(comparison.asOf).replace("T", " ")} KST</time>
+              {answer?.coverage && <> · {answer.coverage}</>}
+            </p>}
+            {!comparison && dateChanged && <p className="local-hourly-note">이 화면에서 받은 시각{" "}
+              <time dateTime={new Date(receivedAt).toISOString()}>{kstStamp(receivedAt).replace("T", " ")} KST</time>
+            </p>}
+            {(refreshReason || refreshFailed) && <div className="local-error-actions">
+              <p className="local-hourly-note" role={dateChanged && !refreshFailed ? undefined : "status"}>{refreshFailed ? "새 예보를 불러오지 못해 이전 예보를 표시합니다." : refreshReason}</p>
+              <button type="button" id="forecast-refresh" onClick={onRefresh}>{refreshFailed ? "다시 시도" : "예보 다시 불러오기"}</button>
+            </div>}
+          </div>
+        </div>
       </section>
 
       {comparison && hourly && <HourlyForecastComparison {...hourly} data={comparison} viewedAt={hourly.viewedAt}
@@ -1648,9 +1672,10 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
                 : "응답한 서비스를 같은 비중으로 평균했습니다."}
           </p>
           <DayMembers members={tomorrowWeek?.members ?? []} label="내일" mm={mm} />
-          {forecast.recentRecord && !dateChanged && (
+          {recentRecord && (
             <RecentRecordDisclosure
-              record={forecast.recentRecord}
+              record={recentRecord}
+              disclosureRef={recentRecordDisclosure}
               blend={{ probability: tomorrow.precipitationProbability, amountMm: tomorrow.precipitationAmountMm }}
               blendLabel={forecast.comparedProviderCount === 0 ? "종합 예보 없음" : `서비스 ${forecast.comparedProviderCount}곳 ${weighted ? (seeded ? "과거 기록 가중" : "성능 가중") : "동일 비중"}`}
               recordHref={recordHref}

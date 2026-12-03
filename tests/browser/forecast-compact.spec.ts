@@ -150,6 +150,10 @@ test("320 CSS px reflow preserves keyboard targets with reduced motion", async (
   await expect(first).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const compare = page.locator("#forecast-compare");
+  const steps = page.locator(".local-hourly-steps");
+  const [compareBox, stepsBox] = await Promise.all([compare.boundingBox(), steps.boundingBox()]);
+  expect(compareBox!.x).toBeGreaterThanOrEqual(stepsBox!.x + stepsBox!.width);
+  expect(compareBox!.y + compareBox!.height / 2).toBeCloseTo(stepsBox!.y + stepsBox!.height / 2, 0);
   await compare.press("Enter");
   await expect(page.locator("#comparison-heading")).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
