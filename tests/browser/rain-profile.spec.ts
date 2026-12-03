@@ -225,10 +225,10 @@ test("without a matched station there is no disclosure and the week still reads"
 test("the first screen's ranked provider opens and focuses the existing record", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await open(page, leader);
-  const shortcut = page.getByRole("button", { name: /Pirate Weather 1위 · 최근 7일 내일 강수확률 예보 채점 기록 보기/ });
+  const shortcut = page.getByRole("button", { name: /Pirate Weather 1위 서울 관측소 · 내일 강수확률 · 공통 7일 채점 채점 기록 보기/ });
   await page.evaluate(() => document.fonts.ready);
   await expect(shortcut).toBeInViewport({ ratio: 1 });
-  const position = await shortcut.getByText("Pirate Weather", { exact: true }).boundingBox();
+  const position = await shortcut.getByText("Pirate Weather 1위", { exact: true }).boundingBox();
   expect(position!.y + position!.height).toBeLessThanOrEqual(332);
   await expect(page.locator("#forecast-compare")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".rp-chance").first()).toBeInViewport({ ratio: 1 });

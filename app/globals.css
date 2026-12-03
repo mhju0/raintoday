@@ -3433,8 +3433,8 @@ body {
 }
 
 .rp-leader-link {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.15rem 0.55rem;
   max-inline-size: 100%;
@@ -3455,8 +3455,14 @@ body {
   font-size: var(--t-body);
 }
 
+.rp-leader-context {
+  grid-column: 1 / -1;
+}
+
 .rp-leader-action {
+  grid-area: 1 / 2;
   color: var(--local-accent);
+  white-space: nowrap;
 }
 
 .rp-leader-link:hover {
@@ -3477,18 +3483,7 @@ body {
 
   .rp-leader-link {
     grid-area: 1 / 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
     margin-block-start: 0.4rem;
-  }
-
-  .rp-leader-context {
-    grid-column: 1 / -1;
-  }
-
-  .rp-leader-action {
-    grid-area: 1 / 2;
   }
 }
 
