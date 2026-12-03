@@ -1481,7 +1481,10 @@ function ForecastDashboard({ forecast, receivedAt, now, selection, onReset, onRe
               disclosure.scrollIntoView({ block: "start" });
             }}>
               <strong>{rankedRecord.leaders.map((leader) => leader.name).join(" · ")} {rankedRecord.status === "tie" ? "공동 1위" : "1위"}</strong>
-              <span className="rp-leader-context">{rankedRecord.stationName} 관측소 · 내일 강수확률 · 공통 {rankedRecord.matchedDays}일 채점</span>
+              <span className="rp-leader-context">
+                <span>{rankedRecord.stationName} 관측소 · {rankedRecord.cohortLabel}</span>
+                <span>최근 {rankedRecord.windowDays}일 중 공통 {rankedRecord.matchedDays}일 · 내일 강수확률 채점</span>
+              </span>
               <span className="rp-leader-action">채점 기록 보기 <span aria-hidden="true">↓</span></span>
             </button>
           )}

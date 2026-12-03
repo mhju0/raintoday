@@ -3466,6 +3466,10 @@ body {
   grid-column: 1 / -1;
 }
 
+.rp-leader-context > span {
+  display: block;
+}
+
 .rp-leader-action {
   grid-area: 1 / 2;
   color: var(--local-accent);
@@ -3474,6 +3478,16 @@ body {
 
 .rp-leader-link:hover {
   border-color: var(--local-accent-deep);
+}
+
+@container (width < 20rem) {
+  .rp-leader-link {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rp-leader-action {
+    grid-area: auto;
+  }
 }
 
 @container (min-width: 57rem) {

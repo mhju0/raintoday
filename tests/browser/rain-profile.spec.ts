@@ -225,7 +225,7 @@ test("without a matched station there is no disclosure and the week still reads"
 test("the first screen's ranked provider opens and focuses the existing record", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await open(page, leader);
-  const shortcut = page.getByRole("button", { name: /Pirate Weather 1위 서울 관측소 · 내일 강수확률 · 공통 7일 채점 채점 기록 보기/ });
+  const shortcut = page.getByRole("button", { name: /Pirate Weather 1위 서울 관측소 · 오후 수집 기록 최근 7일 중 공통 7일 · 내일 강수확률 채점 채점 기록 보기/ });
   await page.evaluate(() => document.fonts.ready);
   await expect(shortcut).toBeInViewport({ ratio: 1 });
   const position = await shortcut.getByText("Pirate Weather 1위", { exact: true }).boundingBox();
@@ -245,6 +245,7 @@ test("the ranking goes beside the forecast notes only when there is room", async
   await page.evaluate(() => document.fonts.ready);
   const summary = page.locator(".local-answer-summary");
   for (const { width, textSize, sideBySide } of [
+    { width: 320, textSize: 200, sideBySide: false },
     { width: 768, textSize: 100, sideBySide: false },
     { width: 980, textSize: 100, sideBySide: true },
     { width: 1440, textSize: 100, sideBySide: true },
@@ -265,9 +266,12 @@ test("the ranking goes beside the forecast notes only when there is room", async
         stackFits: rank.bottom <= notes.top,
         buttonFits: shortcut.scrollWidth <= shortcut.clientWidth,
         pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+        actionBelowName: shortcut.querySelector(".rp-leader-action")!.getBoundingClientRect().top >=
+          shortcut.querySelector("strong")!.getBoundingClientRect().bottom,
       };
     });
     if (!sideBySide) expect(layout.stackFits).toBe(true);
+    if (width === 320) expect(layout.actionBelowName).toBe(true);
     expect(layout.buttonFits && layout.pageFits).toBe(true);
   }
 });
