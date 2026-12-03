@@ -2826,8 +2826,15 @@ body {
   max-inline-size: 100%;
   align-content: center;
   padding-block: 0.35rem;
-  padding-inline: 0.8rem;
+  padding-inline: 0.5rem;
   font-size: var(--t-body);
+}
+
+@container (min-width: 20rem) {
+  .local-hourly-actions .local-compare-link {
+    /* Reserve the two 44px arrows and both gaps before wrapping the label. */
+    max-inline-size: calc(100% - 88px - 1.1rem);
+  }
 }
 
 .local-hourly-steps button {

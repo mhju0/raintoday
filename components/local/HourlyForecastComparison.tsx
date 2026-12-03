@@ -340,7 +340,7 @@ export function HourlyForecastComparison({ blocks, hasAverage, onCompare, onSele
         <a className="local-compare-link" id="forecast-compare" href={`#compare=${selected.start}`}
           onClick={(event) => onCompare(event, selected.start)}>{periodLabel} 예보 비교</a>
       </div>
-      <p className="rp-legend">숫자는 시간별 강수확률 중 최고값, 물높이는 강수량을 나타냅니다.</p>
+      <p className="rp-legend">숫자는 시간별 최고 강수확률, 물높이는 강수량입니다.</p>
       <p id="local-hourly-keys" className="sr-only">좌우 화살표로 이동하고 Home과 End 키로 처음과 마지막 구간을 확인할 수 있습니다.</p>
       <div id="hourly-ribbon-scroll" ref={scroller} className="local-ribbon-scroll">
         <ol className="local-ribbon-grid local-hourly-grid" role="list" aria-label="연속된 3시간 구간 8개" aria-describedby="local-hourly-keys"
