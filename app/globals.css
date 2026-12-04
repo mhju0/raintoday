@@ -179,6 +179,7 @@ footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1
 .g-head h1{font-size:clamp(2.4rem,7vw,4.2rem);font-weight:800;letter-spacing:-.045em}
 .asof{margin-top:.6rem;display:inline-flex;flex-wrap:wrap;gap:.1rem .6rem;font-weight:800;font-size:1.05rem}
 .g-head .desc{margin-top:.5rem;font-size:1.05rem}
+.g-head .desc,.def p,.method p,.landing .privacy p{text-wrap:balance}
 .calm{display:inline-block;margin-top:1rem;padding:.6rem 1rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);font-weight:700}
 .def{margin-top:1rem;padding:.9rem 1.1rem;border-radius:1rem;background:var(--card);border:1px solid var(--line);font-size:.95rem}
 .def p+p{margin-top:.45rem}
