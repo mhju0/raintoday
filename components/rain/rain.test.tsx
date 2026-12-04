@@ -384,6 +384,8 @@ test("the 성적표 prints its date and window, ranks, and defines the score", a
   assert.match(app.text(), /2026년 12월 4일 기준 · 최근 30일/);
   assert.match(app.text(), /1위\s*Open-Meteo/);
   assert.match(app.text(), /91점/);
+  assert.match(app.text(), /비 올 때 맞힘\s\d+%/, "the high-is-good rate is labelled plainly");
+  assert.match(app.text(), /안 올 때 빗나감\s\d+%/, "the low-is-good rate is labelled plainly");
   assert.match(app.text(), /채점은 이렇게 해요/);
   assert.match(app.text(), /0점은 .*평소 비가 오는 정도만 알고 찍은 것과 다르지 않다/);
   assert.match(app.text(), /100점은 완벽하게 맞혔다/);

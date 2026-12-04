@@ -12,6 +12,7 @@ test("the 성적표 ranks the services, dates its numbers and explains the scori
   await expect(page.locator("#grades-heading")).toBeVisible();
   await expect(page.getByText("2026년 12월 4일 기준 · 최근 30일").first()).toBeVisible();
   await expect(page.locator(".rank li").first()).toContainText("Open-Meteo");
+  await expect(page.locator(".rank li").first()).toContainText(/비 올 때 맞힘\s\d+%.*안 올 때 빗나감\s\d+%/);
   await expect(page.getByRole("heading", { name: "채점은 이렇게 해요" })).toBeVisible();
   await expect(page.getByText("16일 이상")).toBeVisible();
   await expect(page.locator(".said li")).toHaveCount(7);

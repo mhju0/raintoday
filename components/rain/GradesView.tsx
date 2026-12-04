@@ -30,7 +30,8 @@ function ScoreTable({ table }: { table: GradeTable }) {
           <span className="nm">{row.rank !== null && <b className="rk">{row.rank}위</b>} {row.name}</span>
           <span className="pool" aria-hidden="true"><i style={{ width: `${row.score}%` }} /></span>
           <span className="rt">
-            <span>미리 알려줌 {percentText(row.caughtPct)}</span> <span>괜히 우산 {percentText(row.needlessPct)}</span>
+            {/* The no-break space keeps each rate on the line of its label at large text sizes. */}
+            <span>비 올 때 맞힘{"\u00a0"}{percentText(row.caughtPct)}</span> <span>안 올 때 빗나감{"\u00a0"}{percentText(row.needlessPct)}</span>
           </span>
           <span className="sc num">{row.score}<small>점</small></span>
         </li>
@@ -181,7 +182,7 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
             {grades?.status === "unavailable" && <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>}
             {ready && !tablesInsufficient && (
               <p className="def">
-                <b>미리 알려줌</b>은 실제로 비가 온 날이나 시간대 가운데 그곳이 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요. <b>괜히 우산</b>은 비가 오지 않았는데 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.
+                <b>비 올 때 맞힘</b>은 비가 온 날이나 시간대에 그곳이 미리 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요. <b>안 올 때 빗나감</b>은 비가 안 왔는데 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.
               </p>
             )}
           </div>
