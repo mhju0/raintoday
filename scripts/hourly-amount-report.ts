@@ -9,8 +9,9 @@
  *
  * Each provider is scored on the same blocks, so a provider that started publishing
  * hourly amounts later narrows the dates: pass `--from` to the first date all of
- * them carry. Providers that document no hour-stamp convention are scored under
- * both. A KMA band is scored by the distance from the measured rain to the band
+ * them carry. Every provider is read under its recorded hour-stamp convention
+ * (hour-ending for all four; WeatherAPI and Visual Crossing joined them in 2.9.0, so
+ * the earlier "scored under both" pass is gone). A KMA band is scored by the distance from the measured rain to the band
  * (`bandBlocks`), and blocks with a band are left out of both averages. Opens the
  * database read-only and writes nothing.
  */
@@ -72,7 +73,8 @@ try {
     }
     const pairs = loaded.filter((pair) => from === undefined || pair.capture.targetDate >= from);
     const byStamp: Record<string, unknown> = {};
-    for (const stamp of ["starting", "ending"] satisfies HourStamp[]) {
+    // Every provider has a recorded convention now; the fallback is never consulted.
+    for (const stamp of ["ending"] satisfies HourStamp[]) {
       const blocks = amountBlocks(pairs, providers, stamp);
       const errors = providerAmountErrors(blocks, providers);
       const verdict = amountSwitchVerdict(
@@ -81,7 +83,7 @@ try {
         DEFAULT_PERFORMANCE_POLICY.weightFloor,
         DEFAULT_PERFORMANCE_POLICY.weightCap,
       );
-      byStamp[`undocumented stamps read as hour-${stamp}`] = {
+      byStamp[`stamps read as hour-${stamp}`] = {
         blocks: blocks.length,
         providers: Object.fromEntries(providers.map((provider) => [provider, summary(errors[provider])])),
         plainAverage: summary(blendAmountError(blocks, null)),

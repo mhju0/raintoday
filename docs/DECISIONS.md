@@ -1742,7 +1742,7 @@ Block grades on 2026-10-19 → 2026-12-02, rule b (23,382 blocks, 13.9% wet):
 | Visual Crossing | 0.0592 | 51 | 85% | 9% |
 | WeatherAPI | 0.0601 | 48 | 79% | 5% |
 | KMA | 0.0712 | 41 | 73% | 3% |
-| equal blend of the four | 0.0447 | 63 | 87% | 5% |
+| equal blend of the four (20,472 blocks all four graded, 13.4% wet) | 0.0433 | 63 | 88% | 5% |
 
 **Window and gate (one for the badge and the 성적표).** The last 30 completed target
 dates at the matched Observation Station. Providers are compared only on units every
@@ -1756,6 +1756,6 @@ for 3.0.0's display; the 2.x page keeps its rule until 3.0.0 ships.
 
 **The served hourly answer.** Each block's 오늘비 chance is the plain mean of the
 available providers' block chances, aligned as above. On the data above it scores 63
-against Open-Meteo's 65 and catches more rain blocks (87% vs 83%). The learned hourly
+against Open-Meteo's 65 and catches more rain blocks (88% vs 83%). The learned hourly
 weights still wait for the switch rule of 2026-10-28; this decision adds no threshold
 to it. Grades are display evidence and never enter `effectiveWeights`.

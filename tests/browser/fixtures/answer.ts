@@ -232,8 +232,8 @@ export function seoulForecast(options: ForecastFixtureOptions = {}): LocalForeca
     },
     week,
     recentRecord: null,
-    ...(options.blocks === false ? {} : { blocks: [todayBlocks, tomorrowBlocks] }),
-    ...(grades === undefined ? {} : { grades }),
+    blocks: options.blocks === false ? [] : [todayBlocks, tomorrowBlocks],
+    grades: grades ?? null,
   };
 }
 

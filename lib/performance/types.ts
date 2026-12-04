@@ -116,6 +116,16 @@ export interface HourlyGradingPair {
   observation: HourlyPrecipObservation;
 }
 
+/**
+ * One next-day Forecast Capture with its official observation once there is one.
+ * The page's "what was said, what fell" list needs the capture before the day is
+ * observed; the score uses the observed ones only.
+ */
+export interface DailyGradingRow {
+  capture: ForecastCapture;
+  observation: PrecipObservation | null;
+}
+
 /** One Forecast Capture paired with its later official observation. */
 export interface CompletedComparison {
   capture: ForecastCapture;
