@@ -859,7 +859,7 @@ so they are not re-proposed as if new.
 | `v1.1.0` and the tagging policy | **DONE** | v1.1.0 released September 6. Since 2026-09-26 every merged change ships as a release; see below. v1.0.0 retained. |
 | Retaining the `reliability-state` branch | **ACTIVE** | Owner approved retaining the archive and deployment guard. |
 | The ADR 0005 `proximity` dimension | **ACTIVE** | Wording only; shipped in v1.1.0. |
-| Dependabot auto-merge on patch/minor updates | **ACTIVE, narrowed** | Since #165 (2026-09-18) Dependabot opens security-fix PRs only; patch/minor ones may auto-merge after required CI, majors stay manual. |
+| Dependabot auto-merge on patch/minor updates | **ACTIVE, narrowed** | Since #165 (2026-09-18) Dependabot opens security-fix PRs only; patch/minor ones may auto-merge after required CI, majors stay manual. Since 3.0.3 (2026-12-04) the helper runs on `pull_request`, not `pull_request_target`, which GitHub now blocks on public repositories by default (`docs/OPERATIONS.md`). |
 | data.go.kr key 활용기간 expiry | **ACTIVE (#152)** | End dates in `CREDENTIAL_EXPIRIES`; the maintenance workflow opens a renewal issue at 30 days and escalates at 7. Renewal itself is human-only. |
 
 ---
