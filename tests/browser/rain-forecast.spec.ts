@@ -138,6 +138,27 @@ for (const [width, scale] of [[320, "200%"], [390, "100%"], [768, "100%"], [1440
   });
 }
 
+test("100% fits the forecast summary at 320px with 250% text", async ({ page }) => {
+  const forecast = seoulForecast();
+  forecast.week![1].probability = 100;
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.route("**/api/local-forecast", (route) => route.fulfill({ json: forecast }));
+  await page.goto(`/${SEOUL_QUERY}`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "250%";
+    await document.fonts.ready;
+  });
+
+  const answer = page.locator(".answer");
+  const overflow = () => answer.evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(await overflow()).toBe(0);
+  await page.getByRole("button", { name: "내일 100%" }).click();
+  await expect(page.locator(".big:visible")).toHaveText("100%");
+  expect(await overflow()).toBe(0);
+});
+
 for (const [status, text] of [[400, "서비스 지역 밖이에요"], [429, "요청이 많아서"], [503, "예보를 불러오지 못했어요"]] as const) {
   test(`the API answering ${status} is explained in its own words`, async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
