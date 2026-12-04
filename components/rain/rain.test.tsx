@@ -389,6 +389,7 @@ test("the 성적표 prints its date and window, ranks, and defines the score", a
   assert.match(app.text(), /100점은 완벽하게 맞혔다/);
   assert.match(app.text(), /최근 30일/);
   assert.match(app.text(), /16일 이상/);
+  assert.match(app.text(), /비 온 날이 3일 이상 있어야 순위를 정해요/);
   assert.equal(app.container.querySelectorAll(".said li").length, 7);
   assert.match(app.text(), /빗나갔어요/, "a wrong call is said plainly");
   await app.unmount();
@@ -401,6 +402,7 @@ test("with thin evidence the 성적표 shows no ranking and no score, and says s
   assert.doesNotMatch(app.text(), /\d+점(?!은|에서|까지)/, "no score is printed; only the method text names the 0 to 100 scale");
   assert.equal(app.container.querySelectorAll(".sc").length, 0);
   assert.match(app.text(), /9일 기록/);
+  assert.match(app.text(), /기록이 짧거나 비 온 날이 적어서/);
   assert.match(app.text(), /채점은 이렇게 해요/, "the method is still explained");
   await app.unmount();
 });

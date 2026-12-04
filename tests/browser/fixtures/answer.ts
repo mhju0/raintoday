@@ -102,6 +102,7 @@ export const readyGrades: GradesView = {
   asOf: "2026-12-04",
   windowDays: 30,
   minimumMatchedDays: 16,
+  minimumWetDays: 3,
   daily: {
     unit: "day",
     status: "ranked",
@@ -141,6 +142,7 @@ export const thinGrades: GradesView = {
   asOf: "2026-12-04",
   windowDays: 30,
   minimumMatchedDays: 16,
+  minimumWetDays: 3,
   daily: {
     unit: "day",
     status: "insufficient",

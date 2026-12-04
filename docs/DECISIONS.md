@@ -1767,8 +1767,8 @@ to it. Grades are display evidence and never enter `effectiveWeights`.
 
 ## 2026-12-04 — The 3.0.0 page (ADR 0012)
 
-**Decision.** The owner approved the "물결" prototype; the retirements listed below
-follow from it and await the owner's explicit confirmation. The 2.x page is replaced by three views built from the
+**Decision.** The owner approved the "물결" prototype and, on 2026-12-04, the
+retirements listed below. The 2.x page is replaced by three views built from the
 approved prototype: a landing page, the forecast and the 성적표 at `/grades`.
 `/behind-the-data` redirects to `/grades` permanently (308).
 
@@ -1788,3 +1788,7 @@ approved prototype: a landing page, the forecast and the 성적표 at `/grades`.
 - Hourly series run 50 hours (was 30) and WeatherAPI is read for three days (was two), so
   every block of tomorrow is covered. Captures keep only their target date's hours, so
   their stored shape is unchanged; the week gains WeatherAPI on its third day.
+- Service health checks what this page shows: tomorrow's eight blocks, the 성적표's
+  daily and hourly records, and the `/grades` page itself, in place of the ribbon.
+  The maintenance review also runs after each morning and evening capture, since those
+  now feed a public table.
