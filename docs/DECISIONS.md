@@ -1731,14 +1731,16 @@ shows (ADR 0012) follow one rule for both days and 3-hour blocks.
 share of wet units in the same set. 0 means no better than always saying the usual
 chance of rain; 100 means perfect. It is undefined, and not shown, when the set has no
 wet or no dry unit. Beside it, two plain numbers at the 35% line (the 작은 우산 level):
-**비 온 때 미리 알려준 비율** (wet units with a chance ≥ 35%) and **괜히 우산 챙기게 한
-비율** (dry units with a chance ≥ 35%). Overall accuracy is not shown: with about 86% of
+**비 올 때 맞힘** (share of wet units with a chance ≥ 35%: the hit rate, or probability
+of detection, POD) and **안 올 때 빗나감** (share of dry units with a chance ≥ 35%: the
+false positive rate, or probability of false detection, POFD; not the false alarm ratio,
+FAR, which divides by the units forecast wet). The page shows only the Korean labels. Overall accuracy is not shown: with about 86% of
 blocks dry, saying "dry" every time scores 86%, and KMA's 93.6% would sit beside the
 lowest score.
 
 Block grades on 2026-10-19 → 2026-12-02, rule b (23,382 blocks, 13.9% wet):
 
-| | Brier | score | 미리 알려줌 | 괜히 우산 |
+| | Brier | score | 비 올 때 맞힘 (POD) | 안 올 때 빗나감 (POFD) |
 |---|---|---|---|---|
 | Open-Meteo | 0.0421 | 65 | 83% | 5% |
 | Visual Crossing | 0.0592 | 51 | 85% | 9% |
