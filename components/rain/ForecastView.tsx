@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type KeyboardEvent } from "react";
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
@@ -73,7 +73,7 @@ function spreadSentence(rows: Row[]): string | null {
 function Comparison({ id, title, sub, me, rows }: {
   id: string;
   title: string;
-  sub: string;
+  sub: ReactNode;
   me: { probability: number | null; amountMm: number | null };
   rows: Row[];
 }) {
@@ -98,15 +98,15 @@ function Comparison({ id, title, sub, me, rows }: {
   return (
     <div className="cmp" id={id}>
       <h3>{title}</h3>
-      <p className="sub">{sub}</p>
+      <div className="sub">{sub}</div>
       <ul>
         {line({ name: "오늘비", ...me }, true)}
         {rows.map((row) => line(row, false))}
       </ul>
-      <p className="foot">
-        {anyMissingAmount ? "— 는 그곳에서 값을 알려주지 않았다는 뜻이에요. " : ""}
-        세로선은 오늘비의 답이에요.
-      </p>
+      <div className="foot">
+        {anyMissingAmount && <p>— 는 그곳에서 값을 알려주지 않았다는 뜻이에요.</p>}
+        <p>세로선은 오늘비의 답이에요.</p>
+      </div>
     </div>
   );
 }
@@ -192,10 +192,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
     );
   }
 
-  const umbrella = umbrellaCopy(day.probability);
-  const { words, window: rainWindow } = describeRainWindow(selected.blocks);
-  // The daily grade scores next-day forecasts, so the badge sits on tomorrow only.
-  const leader = selected.day.date === forecast.targetDate ? forecast.grades?.leader ?? null : null;
+  const answerDays = tabs.length ? tabs : [selected];
   const description = describeForecastLocationSelection(location.selection);
   const todayDate = days[0]?.day.date;
   const dateChanged = todayDate !== undefined && kstStamp(now).slice(0, 10) > todayDate;
@@ -221,25 +218,49 @@ export function ForecastView({ forecast, location, receivedAt }: {
               </button>
             ))}
           </div>
-          <p className="loc">
-            <span>{forecast.locationName} · {monthDayWeekday(day.date)}</span>
+          <div className="loc">
+            <span className="loc-date">
+              {answerDays.map((entry) => (
+                <span key={entry.day.date} className={entry !== selected ? "inactive-day" : undefined}>
+                  {forecast.locationName} · {monthDayWeekday(entry.day.date)}
+                </span>
+              ))}
+            </span>
             <button type="button" className="linkbtn" onClick={showChooser}>다른 지역 보기</button>
-          </p>
+          </div>
           <div className="answer">
-            <div className="big num" aria-hidden="true">{p === null ? "—" : <>{p}<sup>%</sup></>}</div>
-            <div className="say">
-              <div className="lbl">
-                {day.label} 비가 올 확률 <span className="sr">{p === null ? "알 수 없음" : `${p}퍼센트`}</span>
-              </div>
-              <h1 id="forecast-heading" tabIndex={-1}>{umbrella ? umbrella.title : "비 올 확률을 아직 알 수 없어요"}</h1>
-              {words && <p className="words">{words}{rainWindow ? ` · ${rainWindow}` : ""}</p>}
-              <p className="meta">
-                예상 강수량 {mmText(day.amountMm)} · 최고 {temperatureText(selected.high)} 최저 {temperatureText(selected.low)}
-              </p>
-              {leader && (
-                <p className="badge"><span>요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></span></p>
-              )}
-            </div>
+            {answerDays.map((entry) => {
+              const probability = shownPercent(entry.day.probability);
+              const umbrella = umbrellaCopy(entry.day.probability);
+              const { words, window: rainWindow } = describeRainWindow(entry.blocks);
+              const active = entry === selected;
+              // Next-day grades only describe the forecast for tomorrow.
+              const leader = entry.day.date === forecast.targetDate ? forecast.grades?.leader : null;
+              return (
+                <Fragment key={entry.day.date}>
+                  <div className={active ? "big num" : "big num inactive-day"} aria-hidden="true">
+                    {probability === null ? "—" : <>{probability}<sup>%</sup></>}
+                  </div>
+                  <div className={active ? "say" : "say inactive-day"} aria-hidden={active ? undefined : true}>
+                    <div className="lbl">
+                      {entry.day.label} 비가 올 확률 <span className="sr">{probability === null ? "알 수 없음" : `${probability}퍼센트`}</span>
+                    </div>
+                    {active ? (
+                      <h1 id="forecast-heading" tabIndex={-1}>{umbrella?.title ?? "비 올 확률을 아직 알 수 없어요"}</h1>
+                    ) : (
+                      <div className="answer-title">{umbrella?.title ?? "비 올 확률을 아직 알 수 없어요"}</div>
+                    )}
+                    {words && <p className="words">{words}{rainWindow ? ` · ${rainWindow}` : ""}</p>}
+                    <p className="meta">
+                      예상 강수량 {mmText(entry.day.amountMm)} · 최고 {temperatureText(entry.high)} 최저 {temperatureText(entry.low)}
+                    </p>
+                    {leader && (
+                      <p className="badge">요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
+                    )}
+                  </div>
+                </Fragment>
+              );
+            })}
           </div>
           <p className="trust">
             {serviceCount(forecast.comparedProviderCount)}의 예보를 비교했어요. <Link href={`/grades${query}`}>성적표 보기</Link>
@@ -265,7 +286,10 @@ export function ForecastView({ forecast, location, receivedAt }: {
           {selected.blocks ? (
             <>
               <Gauge blocks={selected.blocks} now={now} open={openBlock} onToggle={(index) => setOpenBlock(openBlock === index ? null : index)} />
-              <p className="gleg">물이 찬 높이가 비 올 확률이에요. 점선 위로 차오르면 우산을 꼭 챙기세요.</p>
+              <div className="gleg">
+                <p>물이 찬 높이가 비 올 확률이에요.</p>
+                <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
+              </div>
               <div id="cmp-block">
                 {openBlock !== null && selected.blocks[openBlock] ? (
                   <BlockComparison day={day} block={selected.blocks[openBlock]} />
@@ -327,7 +351,8 @@ export function ForecastView({ forecast, location, receivedAt }: {
               : ` · ${description.precision}`}
             {stationName ? ` · ${stationName} 관측소 기준` : ""} · {updatedAt(receivedAt)} 업데이트
           </p>
-          <p>예보: {members.length ? members.join(" · ") : "Open-Meteo · 기상청 · Pirate Weather · WeatherAPI · Visual Crossing"}. 관측 검증: 기상청 ASOS.</p>
+          <p>예보: {members.length ? members.join(" · ") : "Open-Meteo · 기상청 · Pirate Weather · WeatherAPI · Visual Crossing"}.</p>
+          <p>관측 검증: 기상청 ASOS.</p>
         </footer>
       </div>
     </>
@@ -341,7 +366,7 @@ function BlockComparison({ day, block }: { day: LocalForecastWeekDay; block: Ans
     <Comparison
       id="cmp-block-body"
       title={`${day.label} ${hourLabel(block.startHour)}부터 3시간`}
-      sub={spread ? `같은 시간인데 ${spread}` : "같은 시간에 각 곳이 내놓은 예보예요."}
+      sub={<p>{spread ? `같은 시간인데 ${spread}` : "같은 시간에 각 곳이 내놓은 예보예요."}</p>}
       me={{ probability: block.probability, amountMm: block.amountMm }}
       rows={rows}
     />
@@ -356,7 +381,7 @@ function DayComparison({ day }: { day: LocalForecastWeekDay }) {
     <Comparison
       id={`cmp-day-body-${day.date}`}
       title={`${dayName(day)} 하루 비교`}
-      sub={`하루 전체로 본 확률과 강수량이에요.${spread ? ` ${spread}` : ""}`}
+      sub={<><p>하루 전체로 본 확률과 강수량이에요.</p>{spread && <p>{spread}</p>}</>}
       me={{ probability: day.probability, amountMm: day.amountMm }}
       rows={rows}
     />

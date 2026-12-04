@@ -47,10 +47,10 @@ test("a place in the address wins over the remembered place, and a returning vis
 
 test("the answer, the gauges and the comparison read from the blend, one tap deep", async ({ page }) => {
   await open(page, `/${SEOUL_QUERY}`);
-  await expect(page.locator(".big")).toHaveText("15%");
+  await expect(page.locator(".big:visible")).toHaveText("15%");
   await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
   await page.getByRole("tab", { name: /내일/ }).or(page.getByRole("button", { name: /내일/ }).first()).click();
-  await expect(page.locator(".big")).toHaveText("78%");
+  await expect(page.locator(".big:visible")).toHaveText("78%");
   await expect(page.locator("#forecast-heading")).toHaveText("우산 꼭 챙기세요");
   await expect(page.locator(".gc")).toHaveCount(8);
   await page.locator(".gc").nth(5).click();
@@ -98,9 +98,40 @@ for (const [name, grades, badge] of [["with a leader", undefined, true], ["with 
     const { thinGrades } = await import("./fixtures/answer.ts");
     await open(page, `/${SEOUL_QUERY}`, { grades: grades === "thin" ? thinGrades : grades });
     await expect(page.locator("#forecast-heading")).toBeVisible();
-    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(0);
+    await expect(page.locator(".badge:visible")).toHaveCount(0);
     await page.locator(".tabs button", { hasText: "내일" }).click();
-    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(badge ? 1 : 0);
+    await expect(page.locator(".badge:visible")).toHaveCount(badge ? 1 : 0);
+  });
+}
+
+for (const [width, scale] of [[320, "200%"], [390, "100%"], [768, "100%"], [1440, "100%"]] as const) {
+  test(`switching forecast days keeps the summary in place at ${width}px and ${scale} text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, `/${SEOUL_QUERY}`);
+    await expect(page.locator("#forecast-heading")).toBeVisible();
+    await page.evaluate(async (size) => {
+      document.documentElement.style.fontSize = size;
+      await document.fonts.ready;
+    }, scale);
+
+    const positions = () => page.locator(".big:visible, #forecast-heading, .trust, #h-hours").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return [rect.left, rect.top + window.scrollY];
+      }),
+    );
+    const today = await positions();
+    expect(today).toHaveLength(4);
+
+    await page.getByRole("button", { name: /^내일 / }).click();
+    await expect(page.locator(".badge")).toBeVisible();
+    expect(await positions()).toEqual(today);
+    await noOverflow(page);
+
+    await page.getByRole("button", { name: /^오늘 / }).click();
+    await expect(page.locator(".badge")).toBeHidden();
+    expect(await positions()).toEqual(today);
   });
 }
 

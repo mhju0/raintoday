@@ -77,21 +77,32 @@ main{position:relative;z-index:2}
 .chip:hover,.btn2:hover{box-shadow:0 0 0 2px var(--accent)}
 /* page head on the water strip */
 .strip{position:relative;padding-bottom:2.75rem}
-.pagehead{padding-top:.5rem}
+.pagehead{padding-top:.5rem;container-type:inline-size}
 .tabs{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:.3rem;padding:.25rem;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
 .tabs button{min-height:44px;padding:0 1.2rem;border:0;border-radius:999px;background:transparent;font-weight:700}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .loc{margin-top:1.25rem;font-weight:700;color:var(--ink)}
-.answer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem clamp(1rem,3vw,2.5rem);margin-top:.5rem}
+/* Both days contribute their natural size without painting the inactive day. */
+.loc-date,.answer{display:grid;grid-template-columns:minmax(0,1fr)}
+.loc-date{min-width:0}
+.loc-date>span,.answer .big{grid-area:1/1}
+.answer{align-items:start;gap:.5rem clamp(1rem,3vw,2.5rem);margin-top:.5rem}
+.answer .say{grid-area:2/1}
+.inactive-day{visibility:hidden}
+@container (min-width:36rem){
+  .answer{grid-template-columns:max-content minmax(0,1fr)}
+  .answer .big{align-self:center}
+  .answer .say{grid-area:1/2}
+}
 .big{font-size:clamp(6rem,24vw,12rem);line-height:.85;color:var(--ink);display:flex;align-items:flex-start}
 .big sup{font-family:var(--sans);font-style:normal;font-size:.22em;font-weight:700;margin:.28em 0 0 .08em;letter-spacing:0}
-.say{flex:1 1 17rem;padding-bottom:.4rem}
+.say{min-width:0;padding-bottom:.4rem}
 .say .lbl{font-size:.9rem;font-weight:700;color:var(--ink)}
-.say h1{font-size:clamp(1.7rem,4.2vw,2.8rem);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin-top:.1rem}
+.say h1,.say .answer-title{font-size:clamp(1.7rem,4.2vw,2.8rem);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin-top:.1rem;text-wrap:balance}
 .say .words{margin-top:.5rem;font-size:1.1rem;font-weight:600}
 .say .meta{margin-top:.2rem;color:var(--ink);font-size:.95rem}
-.badge{display:inline-flex;margin-top:1rem;padding:.45rem .9rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
-.badge b{font-weight:800}
+.badge{width:fit-content;margin-top:1rem;padding:.45rem .9rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
+.badge b{display:inline-block;max-width:100%;font-weight:800}
 .trust{margin-top:.75rem;font-size:.95rem;color:var(--ink)}
 .trust a{color:var(--ink);font-weight:800;display:inline-flex;min-height:44px;align-items:center;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:2px}
 section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
@@ -170,6 +181,7 @@ footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1
 .g-head .desc{margin-top:.5rem;font-size:1.05rem}
 .calm{display:inline-block;margin-top:1rem;padding:.6rem 1rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);font-weight:700}
 .def{margin-top:1rem;padding:.9rem 1.1rem;border-radius:1rem;background:var(--card);border:1px solid var(--line);font-size:.95rem}
+.def p+p{margin-top:.45rem}
 .def b{font-weight:800}
 .rank{list-style:none;margin:0;padding:0;border-radius:1.25rem;background:var(--card);border:1px solid var(--line)}
 .rank li{display:grid;grid-template-columns:minmax(6rem,9rem) 1fr 11rem 4.2rem;gap:.4rem 1rem;align-items:center;padding:.95rem 1.1rem;border-top:1px solid var(--line)}
@@ -215,7 +227,7 @@ footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1
   .said .lbl,.said .ok{font-size:.8rem}
 }
 .legend{margin-top:.7rem;font-size:.88rem;color:var(--ink2)}
-.method p+p{margin-top:.7rem}
+.method-group+.method-group{margin-top:.7rem}
 .method{max-width:44rem;font-size:1rem}
 .disc{margin-top:1rem;padding:1rem 1.1rem;border-radius:1rem;border:1px solid var(--line);font-size:.9rem;color:var(--ink2);max-width:44rem}
 
