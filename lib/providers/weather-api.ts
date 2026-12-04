@@ -177,7 +177,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
   if (!key) throw new Error("WeatherAPI: WEATHERAPI_KEY not configured");
   const url =
     `https://api.weatherapi.com/v1/forecast.json` +
-    `?key=${key}&q=${location.latitude},${location.longitude}&days=2&aqi=no&alerts=no`;
+    `?key=${key}&q=${location.latitude},${location.longitude}&days=3&aqi=no&alerts=no`;
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (res.status === 401 || res.status === 403)
     throw new Error(`WeatherAPI ${res.status} — invalid or expired API key`);
