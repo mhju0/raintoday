@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR 0012
 ---
 
 # Redesign the page around the chart-recorder timeline
