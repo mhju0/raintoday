@@ -159,10 +159,14 @@ test("100% fits the forecast summary at 320px with 250% text", async ({ page }) 
   await expect(page.locator(".big:visible")).toHaveText("100%");
   expect(await overflow()).toBe(0);
 
-  await page.addStyleTag({ content: '.big { font-family: "Times New Roman", serif }' });
-  expect(await overflow()).toBe(0);
-  await page.getByRole("button", { name: "오늘 15%" }).click();
-  expect(await overflow()).toBe(0);
+  const today = page.getByRole("button", { name: "오늘 15%" });
+  for (const family of ['"Times New Roman", serif', "monospace"]) {
+    await page.addStyleTag({ content: `.big { font-family: ${family} }` });
+    await today.click();
+    expect(await overflow()).toBe(0);
+    await tomorrow.click();
+    expect(await overflow()).toBe(0);
+  }
 });
 
 for (const [status, text] of [[400, "서비스 지역 밖이에요"], [429, "요청이 많아서"], [503, "예보를 불러오지 못했어요"]] as const) {
