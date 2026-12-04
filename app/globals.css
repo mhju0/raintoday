@@ -102,7 +102,7 @@ main{position:relative;z-index:2}
 .say h1,.say .answer-title{font-size:clamp(1.7rem,4.2vw,2.8rem);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin-top:.1rem;text-wrap:balance}
 .say .words{margin-top:.5rem;font-size:1.1rem;font-weight:600}
 .say .meta{margin-top:.2rem;color:var(--ink);font-size:.95rem}
-.badge{width:fit-content;margin-top:1rem;padding:.45rem .9rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
+.badge{width:fit-content;max-width:100%;margin-top:1rem;padding:.45rem .9rem;border-radius:1rem;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
 .badge b{display:inline-block;max-width:100%;font-weight:800}
 .trust{margin-top:.75rem;font-size:.95rem;color:var(--ink)}
 .trust a{color:var(--ink);font-weight:800;display:inline-flex;min-height:44px;align-items:center;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:2px}
