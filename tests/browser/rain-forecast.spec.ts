@@ -79,11 +79,14 @@ test("arrow keys move focus between the blocks, Home and End jump to the ends", 
 test("every control is at least 44px tall or wide to tap", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/${SEOUL_QUERY}`);
-  const small = await page.locator("button:visible, nav a:visible").evaluateAll((nodes) =>
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const controls = page.locator("button:visible, nav a:visible");
+  await expect.poll(() => controls.evaluateAll((nodes) =>
     nodes.map((node) => ({ label: node.textContent?.trim().slice(0, 20), box: node.getBoundingClientRect() }))
       .filter(({ box }) => box.height < 43.5 && box.width < 43.5)
-      .map(({ label }) => label));
-  expect(small).toEqual([]);
+      .map(({ label }) => label),
+  )).toEqual([]);
 });
 
 test("a missing block feed leaves the answer and says the hours could not load", async ({ page }) => {
