@@ -89,9 +89,10 @@ function Influence({ forecast }: { forecast: LocalForecastView }) {
           </li>
         ))}
       </ul>
-      <p className="legend">
-        성적에 따른 비중은 내일 예보에만 써요. 오늘 예보는 {serviceCount(list.length)}을 똑같이 반영해요.
-      </p>
+      <div className="legend">
+        <p>성적에 따른 비중은 내일 예보에만 써요.</p>
+        <p>오늘 예보는 {serviceCount(list.length)}을 똑같이 반영해요.</p>
+      </div>
     </section>
   );
 }
@@ -126,9 +127,11 @@ function RecentStrip({ grades }: { grades: GradesData }) {
           );
         })}
       </ul>
-      <p className="legend">
-        물이 찬 높이는 오늘비가 말한 확률이에요. 채운 동그라미는 비가 온 날, 빈 동그라미는 오지 않은 날이에요. {UMBRELLA_SMALL}% 이상이면 우산이 필요하다고 말한 걸로 봐요.
-      </p>
+      <div className="legend">
+        <p>물이 찬 높이는 오늘비가 말한 확률이에요.</p>
+        <p>채운 동그라미는 비가 온 날, 빈 동그라미는 오지 않은 날이에요.</p>
+        <p>{UMBRELLA_SMALL}% 이상이면 우산이 필요하다고 말한 걸로 봐요.</p>
+      </div>
     </section>
   );
 }
@@ -140,12 +143,25 @@ function Method({ grades }: { grades: GradesData | null }) {
   return (
     <section className="blk method" aria-labelledby="g-method">
       <div className="sech"><h2 id="g-method">채점은 이렇게 해요</h2></div>
-      <p>매일 다섯 곳이 내놓은 예보를 그 시점 그대로 저장해 둬요. 하루가 지나면 가까운 관측소에서 잰 실제 강수량과 견줘요. 0.1mm 이상 내린 날을 비 온 날로 봐요.</p>
-      <p>점수는 0점에서 100점까지예요. 0점은 그 지역에서 평소 비가 오는 정도만 알고 찍은 것과 다르지 않다는 뜻이고, 100점은 완벽하게 맞혔다는 뜻이에요. 비가 온다고 크게 말하고 틀릴수록 점수가 더 깎여요.</p>
-      <p>최근 {windowDays}일 기록으로 매겨요. 같은 날 같은 관측소 기록을 놓고 비교할 수 있는 날이 {minimum}일 이상 쌓이고, 그중 비 온 날이 {minimumWet}일 이상 있어야 순위를 정해요. 그 전에는 순위를 정하지 않고, 다섯 곳을 똑같이 반영해요.</p>
-      <p className="disc">
-        예보는 예보일 뿐이라 실제 날씨와 다를 수 있어요. 성적은 이 관측소의 최근 기록이라, 다른 지역이나 앞으로의 날씨를 보장하지 않아요.
-      </p>
+      <div className="method-group">
+        <p>매일 다섯 곳이 내놓은 예보를 그 시점 그대로 저장해 둬요.</p>
+        <p>하루가 지나면 가까운 관측소에서 잰 실제 강수량과 견줘요.</p>
+        <p>0.1mm 이상 내린 날을 비 온 날로 봐요.</p>
+      </div>
+      <div className="method-group">
+        <p>점수는 0점에서 100점까지예요.</p>
+        <p>0점은 그 지역에서 평소 비가 오는 정도만 알고 찍은 것과 다르지 않다는 뜻이고, 100점은 완벽하게 맞혔다는 뜻이에요.</p>
+        <p>비가 온다고 크게 말하고 틀릴수록 점수가 더 깎여요.</p>
+      </div>
+      <div className="method-group">
+        <p>최근 {windowDays}일 기록으로 매겨요.</p>
+        <p>같은 날 같은 관측소 기록을 놓고 비교할 수 있는 날이 {minimum}일 이상 쌓이고, 그중 비 온 날이 {minimumWet}일 이상 있어야 순위를 정해요.</p>
+        <p>그 전에는 순위를 정하지 않고, 다섯 곳을 똑같이 반영해요.</p>
+      </div>
+      <div className="disc">
+        <p>예보는 예보일 뿐이라 실제 날씨와 다를 수 있어요.</p>
+        <p>성적은 이 관측소의 최근 기록이라, 다른 지역이나 앞으로의 날씨를 보장하지 않아요.</p>
+      </div>
     </section>
   );
 }
@@ -181,9 +197,10 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
             {calm && <p className="calm" role="status">{calm}</p>}
             {grades?.status === "unavailable" && <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>}
             {ready && !tablesInsufficient && (
-              <p className="def">
-                <b>비 올 때 맞힘</b>은 비가 온 날이나 시간대에 그곳이 미리 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요. <b>안 올 때 빗나감</b>은 비가 안 왔는데 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.
-              </p>
+              <div className="def">
+                <p><b>비 올 때 맞힘</b>은 비가 온 날이나 시간대에 그곳이 미리 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.</p>
+                <p><b>안 올 때 빗나감</b>은 비가 안 왔는데 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.</p>
+              </div>
             )}
           </div>
         </div>

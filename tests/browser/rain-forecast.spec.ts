@@ -47,10 +47,10 @@ test("a place in the address wins over the remembered place, and a returning vis
 
 test("the answer, the gauges and the comparison read from the blend, one tap deep", async ({ page }) => {
   await open(page, `/${SEOUL_QUERY}`);
-  await expect(page.locator(".big")).toHaveText("15%");
+  await expect(page.locator(".big:visible")).toHaveText("15%");
   await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
   await page.getByRole("tab", { name: /내일/ }).or(page.getByRole("button", { name: /내일/ }).first()).click();
-  await expect(page.locator(".big")).toHaveText("78%");
+  await expect(page.locator(".big:visible")).toHaveText("78%");
   await expect(page.locator("#forecast-heading")).toHaveText("우산 꼭 챙기세요");
   await expect(page.locator(".gc")).toHaveCount(8);
   await page.locator(".gc").nth(5).click();
@@ -79,11 +79,14 @@ test("arrow keys move focus between the blocks, Home and End jump to the ends", 
 test("every control is at least 44px tall or wide to tap", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/${SEOUL_QUERY}`);
-  const small = await page.locator("button:visible, nav a:visible").evaluateAll((nodes) =>
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const controls = page.locator("button:visible, nav a:visible");
+  await expect.poll(() => controls.evaluateAll((nodes) =>
     nodes.map((node) => ({ label: node.textContent?.trim().slice(0, 20), box: node.getBoundingClientRect() }))
       .filter(({ box }) => box.height < 43.5 && box.width < 43.5)
-      .map(({ label }) => label));
-  expect(small).toEqual([]);
+      .map(({ label }) => label),
+  )).toEqual([]);
 });
 
 test("a missing block feed leaves the answer and says the hours could not load", async ({ page }) => {
@@ -98,11 +101,73 @@ for (const [name, grades, badge] of [["with a leader", undefined, true], ["with 
     const { thinGrades } = await import("./fixtures/answer.ts");
     await open(page, `/${SEOUL_QUERY}`, { grades: grades === "thin" ? thinGrades : grades });
     await expect(page.locator("#forecast-heading")).toBeVisible();
-    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(0);
+    await expect(page.locator(".badge:visible")).toHaveCount(0);
     await page.locator(".tabs button", { hasText: "내일" }).click();
-    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(badge ? 1 : 0);
+    await expect(page.locator(".badge:visible")).toHaveCount(badge ? 1 : 0);
   });
 }
+
+for (const [width, scale] of [[320, "200%"], [390, "100%"], [768, "100%"], [1440, "100%"]] as const) {
+  test(`switching forecast days keeps the summary in place at ${width}px and ${scale} text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, `/${SEOUL_QUERY}`);
+    await expect(page.locator("#forecast-heading")).toBeVisible();
+    await page.evaluate(async (size) => {
+      document.documentElement.style.fontSize = size;
+      await document.fonts.ready;
+    }, scale);
+
+    const positions = () => page.locator(".big:visible, #forecast-heading, .trust, #h-hours").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return [rect.left, rect.top + window.scrollY];
+      }),
+    );
+    const today = await positions();
+    expect(today).toHaveLength(4);
+
+    await page.getByRole("button", { name: /^내일 / }).click();
+    await expect(page.locator(".badge")).toBeVisible();
+    expect(await positions()).toEqual(today);
+    await noOverflow(page);
+
+    await page.getByRole("button", { name: /^오늘 / }).click();
+    await expect(page.locator(".badge")).toBeHidden();
+    expect(await positions()).toEqual(today);
+  });
+}
+
+test("100% fits the forecast summary at 320px with 250% text", async ({ page }) => {
+  const forecast = seoulForecast();
+  forecast.week![1].probability = 100;
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.route("**/api/local-forecast", (route) => route.fulfill({ json: forecast }));
+  await page.goto(`/${SEOUL_QUERY}`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "250%";
+    await document.fonts.ready;
+  });
+
+  const answer = page.locator(".answer");
+  const overflow = () => answer.evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(await overflow()).toBe(0);
+  const tomorrow = page.getByRole("button", { name: "내일 100%" });
+  await tomorrow.click();
+  await expect(page.locator(".big:visible")).toHaveText("100%");
+  expect(await overflow()).toBe(0);
+
+  const today = page.getByRole("button", { name: "오늘 15%" });
+  for (const style of ['font-family: "Times New Roman", serif', "font-family: monospace; letter-spacing: .04em"]) {
+    await page.addStyleTag({ content: `.big { ${style} }` });
+    await today.click();
+    expect(await overflow()).toBe(0);
+    await tomorrow.click();
+    expect(await overflow()).toBe(0);
+  }
+});
 
 for (const [status, text] of [[400, "서비스 지역 밖이에요"], [429, "요청이 많아서"], [503, "예보를 불러오지 못했어요"]] as const) {
   test(`the API answering ${status} is explained in its own words`, async ({ page }) => {

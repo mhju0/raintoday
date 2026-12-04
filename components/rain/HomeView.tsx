@@ -21,9 +21,11 @@ function Landing() {
       {hasPrevious && (
         <button type="button" className="linkbtn back" onClick={goBack}>이전 예보로 돌아가기</button>
       )}
-      <p className="privacy">
-        현재 위치 좌표는 예보를 위해 서버와 날씨 제공사에 보내고, 계정이나 DB에는 저장하지 않아요. 다시 열었을 때 바로 보여드리려고 마지막으로 고른 위치만 이 기기에 저장해요. 지역 검색어는 Kakao에 전달되고, 검색 응답은 저장하지 않아요.
-      </p>
+      <div className="privacy">
+        <p>현재 위치 좌표는 예보를 위해 서버와 날씨 제공사에 보내고, 계정이나 DB에는 저장하지 않아요.</p>
+        <p>다시 열었을 때 바로 보여드리려고 마지막으로 고른 위치만 이 기기에 저장해요.</p>
+        <p>지역 검색어는 Kakao에 전달되고, 검색 응답은 저장하지 않아요.</p>
+      </div>
     </div>
   );
 }

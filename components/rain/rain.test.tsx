@@ -90,7 +90,11 @@ async function mount(options: {
   return {
     container,
     forecastBodies,
-    text: () => container.textContent ?? "",
+    text: () => {
+      const copy = container.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".inactive-day").forEach((node) => node.remove());
+      return copy.textContent ?? "";
+    },
     click,
     async clickText(selector, text) {
       const element = [...container.querySelectorAll<HTMLElement>(selector)].find((candidate) =>
@@ -165,10 +169,10 @@ test("the answer is the blend's chance, the umbrella line and the printed percen
   const app = await mount({ path: `/${SEOUL_QUERY}` });
   assert.match(app.text(), /오늘 비가 올 확률/);
   assert.match(app.text(), /우산 없어도 괜찮아요/);
-  assert.equal(app.container.querySelector(".big")?.textContent, "15%");
+  assert.equal(app.container.querySelector(".big:not(.inactive-day)")?.textContent, "15%");
   await app.clickText(".tabs button", "내일");
   assert.match(app.text(), /우산 꼭 챙기세요/);
-  assert.equal(app.container.querySelector(".big")?.textContent, "78%");
+  assert.equal(app.container.querySelector(".big:not(.inactive-day)")?.textContent, "78%");
   assert.match(app.text(), /오후부터 저녁까지 비가 와요/);
   await app.unmount();
 });
@@ -178,7 +182,7 @@ test("the middle umbrella level reads 작은 우산 and still shows the percenta
   forecast.week![0] = { ...forecast.week![0], probability: 35 };
   const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
   assert.match(app.text(), /작은 우산 하나 챙기면 좋아요/);
-  assert.equal(app.container.querySelector(".big")?.textContent, "35%");
+  assert.equal(app.container.querySelector(".big:not(.inactive-day)")?.textContent, "35%");
   await app.unmount();
 });
 
@@ -186,7 +190,7 @@ test("a missing chance prints a dash and no umbrella advice", async () => {
   const forecast = seoulForecast();
   forecast.week![0] = { ...forecast.week![0], probability: null, amountMm: null };
   const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
-  assert.equal(app.container.querySelector(".big")?.textContent, "—");
+  assert.equal(app.container.querySelector(".big:not(.inactive-day)")?.textContent, "—");
   assert.doesNotMatch(app.text(), /우산 꼭|작은 우산|우산 없어도/);
   assert.match(app.text(), /예상 강수량 —/);
   await app.unmount();
