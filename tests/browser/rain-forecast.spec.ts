@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+import { FIXED_NOW, SEOUL_QUERY, searchCandidate, seoulForecast, type ForecastFixtureOptions } from "./fixtures/answer.ts";
+
+async function open(page: Page, path: string, options: ForecastFixtureOptions = {}) {
+  await page.clock.setFixedTime(FIXED_NOW);
+  const bodies: Array<{ name: string }> = [];
+  await page.route("**/api/local-forecast", (route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: seoulForecast(options) });
+  });
+  await page.route("**/api/locations/search**", (route) => route.fulfill({ json: { results: [searchCandidate] } }));
+  await page.goto(path);
+  return bodies;
+}
+
+async function noOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("a first visit lands on the search page and an example chip opens its forecast", async ({ page }) => {
+  const bodies = await open(page, "/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("우산이 필요한 날만 알려드려요");
+  await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "현재 위치 사용" })).toBeVisible();
+  for (const name of ["서울", "부산", "제주", "강릉"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  expect(bodies).toHaveLength(0);
+  await page.getByRole("button", { name: "부산", exact: true }).click();
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  expect(bodies[0].name).toBe("부산광역시");
+});
+
+test("a place in the address wins over the remembered place, and a returning visitor opens at the remembered one", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("raintoday.last-location.v1", JSON.stringify({
+      name: "부산광역시", latitude: 35.18, longitude: 129.075, elevationM: null, selection: { kind: "area", areaKind: "administrative-area" },
+    }));
+  });
+  let bodies = await open(page, `/${SEOUL_QUERY}`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  expect(bodies.map((body) => body.name)).toEqual(["서울특별시 종로구"]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  bodies = await open(page, "/");
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  expect(bodies.map((body) => body.name)).toEqual(["부산광역시"]);
+});
+
+test("the answer, the gauges and the comparison read from the blend, one tap deep", async ({ page }) => {
+  await open(page, `/${SEOUL_QUERY}`);
+  await expect(page.locator(".big")).toHaveText("15%");
+  await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
+  await page.getByRole("tab", { name: /내일/ }).or(page.getByRole("button", { name: /내일/ }).first()).click();
+  await expect(page.locator(".big")).toHaveText("78%");
+  await expect(page.locator("#forecast-heading")).toHaveText("우산 꼭 챙기세요");
+  await expect(page.locator(".gc")).toHaveCount(8);
+  await page.locator(".gc").nth(5).click();
+  await expect(page.locator(".gc").nth(5)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#cmp-block")).toContainText("오후 3시부터 3시간");
+  await expect(page.locator("#cmp-block")).toContainText("Open-Meteo");
+  await expect(page.locator("#cmp-block")).toContainText("—");
+  await page.locator(".gc").nth(5).click();
+  await expect(page.locator(".gc").nth(5)).toHaveAttribute("aria-expanded", "false");
+});
+
+test("arrow keys move focus between the blocks, Home and End jump to the ends", async ({ page }) => {
+  await open(page, `/${SEOUL_QUERY}`);
+  const blocks = page.locator(".gc");
+  await blocks.nth(2).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(blocks.nth(3)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(blocks.nth(7)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(blocks.nth(6)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(blocks.nth(0)).toBeFocused();
+});
+
+test("every control is at least 44px tall or wide to tap", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/${SEOUL_QUERY}`);
+  const small = await page.locator("button:visible, nav a:visible").evaluateAll((nodes) =>
+    nodes.map((node) => ({ label: node.textContent?.trim().slice(0, 20), box: node.getBoundingClientRect() }))
+      .filter(({ box }) => box.height < 43.5 && box.width < 43.5)
+      .map(({ label }) => label));
+  expect(small).toEqual([]);
+});
+
+test("a missing block feed leaves the answer and says the hours could not load", async ({ page }) => {
+  await open(page, `/${SEOUL_QUERY}`, { blocks: false });
+  await expect(page.getByText("시간대별 예보를 불러오지 못했어요")).toBeVisible();
+  await expect(page.locator(".gc")).toHaveCount(0);
+  await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
+});
+
+for (const [name, grades, badge] of [["with a leader", undefined, true], ["with thin evidence", "thin", false], ["without grades", "missing", false]] as const) {
+  test(`the leader badge is ${badge ? "shown" : "hidden"} ${name}`, async ({ page }) => {
+    const { thinGrades } = await import("./fixtures/answer.ts");
+    await open(page, `/${SEOUL_QUERY}`, { grades: grades === "thin" ? thinGrades : grades });
+    await expect(page.locator("#forecast-heading")).toBeVisible();
+    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(0);
+    await page.locator(".tabs button", { hasText: "내일" }).click();
+    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(badge ? 1 : 0);
+  });
+}
+
+for (const [status, text] of [[400, "서비스 지역 밖이에요"], [429, "요청이 많아서"], [503, "예보를 불러오지 못했어요"]] as const) {
+  test(`the API answering ${status} is explained in its own words`, async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await page.route("**/api/local-forecast", (route) => route.fulfill({ status, json: { error: "x" } }));
+    await page.goto(`/${SEOUL_QUERY}`);
+    await expect(page.getByText(text).first()).toBeVisible();
+  });
+}
+
+for (const [width, scale] of [[320, "100%"], [320, "200%"], [390, "100%"], [768, "100%"], [1440, "100%"]] as const) {
+  for (const [label, path] of [["landing", "/"], ["forecast", `/${SEOUL_QUERY}`], ["grades", `/grades${SEOUL_QUERY}`]] as const) {
+    test(`no horizontal overflow at ${width}px, text ${scale}, ${label}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript((size) => {
+        document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = size; });
+      }, scale);
+      await open(page, path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await noOverflow(page);
+    });
+  }
+}
+
+test("under reduced motion the water is a single still frame and nothing animates", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const state = await page.locator("canvas").first().getAttribute("data-water");
+  expect(["still", "off"]).toContain(state);
+  const running = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").length);
+  expect(running).toBe(0);
+});
+
+test("the water pauses when the tab is hidden", async ({ page }) => {
+  await open(page, "/");
+  const canvas = page.locator("canvas").first();
+  test.skip((await canvas.getAttribute("data-water")) === "off", "no WebGL in this browser");
+  await expect(canvas).toHaveAttribute("data-water", "running");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(canvas).toHaveAttribute("data-water", "paused");
+});
+
+test("the page follows the device's colour scheme, with no toggle", async ({ page }) => {
+  await open(page, "/");
+  await expect(page.getByRole("button", { name: /테마|다크|라이트/ })).toHaveCount(0);
+  const bgs: string[] = [];
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    bgs.push(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  }
+  expect(bgs[0]).not.toBe(bgs[1]);
+});

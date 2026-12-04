@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/atmosphere", destination: "/", permanent: false },
       { source: "/diagnostics", destination: "/", permanent: false },
+      // 3.0.0: the 근거 데이터 page became the 성적표.
+      { source: "/behind-the-data", destination: "/grades", permanent: true },
     ];
   },
   async headers() {

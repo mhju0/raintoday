@@ -157,11 +157,14 @@ keeps the original cohort and dates and never overwrites existing captures.
 [Health run 34900117003](https://github.com/mhju0/raintoday/actions/runs/34900117003)
 received HTTP 200 with Visual Crossing missing. Health checks now confirm an
 incomplete forecast once after the provider failure-cache cooldown. They still
-require all five expected providers and a valid probability. They also require
-at least one aligned hourly chance and one complete three-hour amount total in
-the current ribbon window. Logs include coverage counts, hourly source freshness
-and the station-evidence reason. Intentional equal weighting or an ineligible
-station can pass. Database access and configuration faults fail the check.
+require all five expected providers and a valid probability. Since 3.0.0 they
+check what the page shows instead of the retired ribbon: all eight of tomorrow's
+3-hour blocks carry a chance and at least one carries an amount, and the 성적표 can
+read both its daily and its hourly records (a ready 성적표 without an hourly table
+fails, which is how a missing read grant on the hourly tables shows). Logs include
+block coverage, hourly source freshness, the station-evidence reason and the grade
+table states. Intentional equal weighting or an ineligible station can pass.
+Database access and configuration faults fail the check.
 The script logs the first incomplete result before retrying and the final coverage after recovery.
 
 Credential-free [runner diagnostics](https://github.com/mhju0/raintoday/actions/runs/34972383553)

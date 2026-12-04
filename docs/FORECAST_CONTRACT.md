@@ -61,14 +61,15 @@ npm run performance:seed -- --start=2025-06-01 --end=2025-08-31
 
 ## User flow
 
-1. Choose device location, search for a Korean area, or select an example.
-2. Read the umbrella advice for the remainder of the KST day. The answer attributes disagreements between primary and comparable same-hour readings, and considers a blended daily total of at least 10 mm before noon. The ribbon is one horizontal scroll of eight clock-aligned three-hour blocks, starting with the current one. Each block prints its chance above a stepped waterline whose height encodes only the rainfall amount, with the mm figure and the time beneath. Each chance is the highest available hourly service average, with amber at 40% or higher. Each average requires at least two fresh numeric values aligned to the same whole hour for that metric. The 2.x ribbon keeps its own alignment table (`HOURLY_ALIGNMENT`), which does not yet follow the hour-ending rule below for WeatherAPI and Visual Crossing; the served `blocks` do. A block shows a total, and a water level, with three complete hourly amount averages; a block without one is hatched, never drawn as dry. Older responses without comparison retain the named single-provider view in the same form.
-3. The selected block lists each provider's own chance and amount inline, beside the service average. A provider's chance is its highest aligned hour still ahead; its amount is summed only when all three hours are numbers. KMA bands and natively timed metrics are named but not summed. Open **이 시간대의 예보 비교** for counts, ranges and original source values for the selected absolute period. Native metric timestamps stay labeled. Comparison and retained navigation reuse the current response.
-4. Compare today, tomorrow and the week. Each day card names every provider's own probability and amount. The 7-day list starts today and contains only dates a provider published, with each day's provider range and separate chance and amount contributor counts; later dates use equal averages, and only tomorrow can have performance-based or archive-based weights. No daily grade appears on the week.
-5. Open tomorrow's disclosure, **{관측소} 관측소 · 최근 7일 내일 강수 확률 1위**, to see every compared provider's Brier score over the last seven completed days at the matched station and cohort, scored only on days every ranked provider forecast; the ranked set is the largest group of providers sharing enough days, then the one with the most shared days, then registry order. A leader is named only when one provider alone has the lowest score at four decimals over at least 4 matched days; ties, too few matched days and an empty week each say so instead. The leader's own forecast for tomorrow is shown separately from the blend. The ranking is display evidence and never changes the weights.
-6. Open the station's [`/behind-the-data`](https://raintoday.vercel.app/behind-the-data) record from the applied weights. A record can retain the originating public area or an opaque same-tab reference. Switching the record's location leaves the forecast location unchanged. A shared station-only record offers a place choice.
+The page follows ADR 0012.
 
-The page follows the system light or dark preference. Tap a ribbon block or use the arrow keys to inspect it. The ribbon advances using the existing response. The page offers manual refresh when its day or forecast coverage expires, or when an hour-old response has no comparable values left. Labeling keeps retrieval time and observed conditions separate.
+1. A first visit opens on the landing page: search for a Korean area, use the device location, or pick an example place (서울, 부산, 제주, 강릉). A returning visitor opens at the last place, unless the address names a place (`?lat&lon&name&area`), which always wins. `?choose=1` reopens the landing page.
+2. The forecast opens on one answer: today's or tomorrow's blended chance, printed as a percentage, with an umbrella line at two levels (60% and up, 35–59%, below 35%). Tomorrow may use performance or archive weights; every other day is an equal average. When the 성적표 has a single daily leader under its gate, tomorrow's view names it in a badge; otherwise nobody is named.
+3. The day's eight fixed KST 3-hour blocks (`blocks`, 00–03 … 21–24) are gauges filled to the block's chance, with a dashed 60% line, the current block marked 지금 and past blocks faded. A block's chance is the mean of the services' block chances (each the highest aligned hour in the block); its amount is the mean of the services' complete three-hour sums. Tap a block or use the arrow keys to see each service's own chance and amount beside 오늘비's. Missing values print "—".
+4. The week lists up to seven published days; selecting a day compares each service's whole-day chance and amount.
+5. The 성적표 (`/grades`) scores each service over the last 30 completed days at the matched Observation Station, for days (cohort 18) and for 3-hour blocks (Evening Captures), on a 0–100 scale with 미리 알려줌 / 괜히 우산 rates at 35%, ranked only when the matched set covers at least 16 days with rain and dry units (DECISIONS 2026-12-04). It also shows each service's share in tomorrow's blend, the last seven days of what 오늘비 said against what happened, and how grading works. `/behind-the-data` redirects to it permanently.
+
+The page follows the system light or dark preference. It offers a manual refresh when the day changes or a refresh fails, and labels a service whose values are not fresh.
 
 ## Architecture
 
@@ -76,8 +77,6 @@ The page follows the system light or dark preference. Tap a ribbon block or use 
 flowchart TB
   Browser["Browser /"] --> Search["/api/locations/search"]
   Browser --> Local["/api/local-forecast"]
-  Browser --> Behind["/behind-the-data"]
-  Behind --> Database
   Search --> Geocoding["Kakao Map administrative search · KR only"]
   Local --> Providers["Forecast provider snapshots at user coordinates"]
   Local --> Match["ASOS Station Match"]
@@ -104,19 +103,19 @@ flowchart TB
 | `lib/exampleLocations.ts` | Tested examples using Kakao representative points |
 | `lib/providers/` | Provider snapshots and the ordered registry shared by capture and serving |
 | `lib/performance/performance.ts` | Scores, evidence requirements, weights and the Prospective Benchmark |
-| `lib/performance/recentLeader.ts` | The seven-day matched-day ranking shown on tomorrow's disclosure; never a weight input |
+| `lib/performance/grades.ts`, `rankedSet.ts` | The 30-day daily and 3-hour grades behind the 성적표 and the badge; never a weight input |
 | `lib/performance/store.ts`, `postgres.ts` | Persistence contract and production adapter |
 | `lib/performance/capture.ts`, `morning.ts`, `batch.ts` | Immutable cohort, Morning and Evening Captures, and nationwide collection |
 | `lib/performance/influence.ts` | Shared blend calculation for capture and serving |
 | `lib/performance/seed.ts`, `seedScore.ts`, `precipSkill.ts`, `backfill.ts` | Archive reconstruction, scoring and offline backfill |
 | `lib/localForecast.ts` | Coordinate forecasts, nearby-station evidence and shared record reads |
 | `lib/localForecastView.ts` | Public forecast response and display fields |
-| `lib/forecast/` | Three-hour blocks and threshold-based rain windows |
+| `lib/forecast/answerBlocks.ts` | The served 3-hour answer blocks |
+| `components/rain/`, `lib/ui/` | The landing, forecast and 성적표 pages and their display helpers |
 | `app/api/` | Rate-limited forecast and location-search HTTP adapters |
-| `app/behind-the-data`, `lib/behindTheData.ts` | Per-request scoring page and its view model |
 | `lib/quotaRunway.ts` | Provider quota runway used by the service-health check |
 
-The served surface is `/`, `/behind-the-data`, `/api/local-forecast`, `/api/locations/search`, `/icon.svg`, `/opengraph-image`, and a Korean 404 page. Retired `/atmosphere` and `/diagnostics` URLs redirect to `/`.
+The served surface is `/`, `/grades`, `/api/local-forecast`, `/api/locations/search`, `/icon.svg`, `/opengraph-image`, and a Korean 404 page. Retired `/atmosphere` and `/diagnostics` URLs redirect to `/`, and `/behind-the-data` to `/grades`.
 
 
 ## Limits

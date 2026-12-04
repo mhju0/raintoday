@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#071018"/>
-  <!-- One closed silhouette, no interior strokes: a drop reads correctly at
-       16px, where the previous cloud outline mushed into a smear. -->
-  <path d="M16 5.5c4.6 5.3 7.2 9.2 7.2 12.4a7.2 7.2 0 0 1-14.4 0c0-3.2 2.6-7.1 7.2-12.4z"
-        fill="#9ed9d2"/>
+  <rect width="32" height="32" rx="7" fill="#06111c"/>
+  <!-- A drop above two rings: the page's one image, water taking a raindrop. Closed shapes read at 16px. -->
+  <path d="M16 5c3.2 3.6 5 6.3 5 8.5a5 5 0 0 1-10 0c0-2.2 1.8-4.9 5-8.5z" fill="#74b8f7"/>
+  <ellipse cx="16" cy="23" rx="6" ry="2.2" fill="none" stroke="#74b8f7" stroke-width="1.6"/>
+  <ellipse cx="16" cy="23" rx="11" ry="4" fill="none" stroke="#74b8f7" stroke-width="1.2" opacity=".55"/>
 </svg>

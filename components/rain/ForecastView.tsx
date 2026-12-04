@@ -1,0 +1,365 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState, type KeyboardEvent } from "react";
+import type { AnswerBlock } from "@/lib/answerView";
+import { kstStamp } from "@/lib/forecast/hourlyComparison";
+import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
+import { describeForecastLocationSelection } from "@/lib/locationPrecision";
+import {
+  blockClock,
+  describeRainWindow,
+  hourLabel,
+  mmText,
+  monthDayWeekday,
+  percentText,
+  serviceCount,
+  shownPercent,
+  umbrellaCopy,
+} from "@/lib/ui/answer";
+import { DEVICE_PLACEHOLDER_NAME, placeQuery, type ChosenForecastLocation } from "@/lib/ui/place";
+import { useForecastSession } from "./ForecastSession";
+import { useWaterScene } from "./RainShell";
+
+interface Row {
+  name: string;
+  probability: number | null;
+  amountMm: number | null;
+}
+
+interface DayModel {
+  day: LocalForecastWeekDay;
+  /** The eight blocks for this date; undefined when the server sent none. */
+  blocks: AnswerBlock[] | undefined;
+  high: number | null;
+  low: number | null;
+}
+
+function temperatureText(value: number | null): string {
+  return value === null || !Number.isFinite(value) ? "—" : `${Math.round(value)}°`;
+}
+
+function dayName(day: LocalForecastWeekDay): string {
+  return day.label === "오늘" || day.label === "내일" ? day.label : `${day.label}요일`;
+}
+
+function buildDays(forecast: LocalForecastView): DayModel[] {
+  const week = forecast.week ?? forecastWeek(forecast, forecast.blendMode);
+  const temps = new Map<string, { high: number | null; low: number | null }>();
+  for (const day of [forecast.today, ...forecast.outlook]) {
+    if (day) temps.set(day.date, { high: day.temperatureMax, low: day.temperatureMin });
+  }
+  if (forecast.targetDate && !temps.has(forecast.targetDate)) {
+    temps.set(forecast.targetDate, { high: forecast.recommendation.temperatureMax, low: forecast.recommendation.temperatureMin });
+  }
+  return week.map((day) => ({
+    day,
+    blocks: forecast.blocks?.find((entry) => entry.date === day.date)?.blocks,
+    high: temps.get(day.date)?.high ?? null,
+    low: temps.get(day.date)?.low ?? null,
+  }));
+}
+
+function spreadSentence(rows: Row[]): string | null {
+  const values = rows.map((row) => shownPercent(row.probability)).filter((value): value is number => value !== null);
+  if (values.length < 2) return null;
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  return low === high
+    ? `${serviceCount(values.length)} 모두 ${low}%라고 말해요`
+    : `${serviceCount(values.length)}은 ${low}%에서 ${high}%까지 말해요`;
+}
+
+function Comparison({ id, title, sub, me, rows }: {
+  id: string;
+  title: string;
+  sub: string;
+  me: { probability: number | null; amountMm: number | null };
+  rows: Row[];
+}) {
+  const anyMissingAmount = rows.some((row) => row.amountMm === null);
+  const mine = shownPercent(me.probability);
+  const line = (row: Row, isMe: boolean) => {
+    const p = shownPercent(row.probability);
+    return (
+      <li key={row.name} className={isMe ? "me" : undefined}>
+        <span className="nm">{row.name}</span>
+        <span className="bar" aria-hidden="true">
+          <i style={{ width: `${p ?? 0}%` }} />
+          {!isMe && mine !== null && <b style={{ left: `${mine}%` }} />}
+        </span>
+        <span className="v">{percentText(row.probability)}</span>
+        <span className="v">
+          {row.amountMm === null ? <><span className="sr">발표 없음</span><span aria-hidden="true">—</span></> : mmText(row.amountMm)}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <div className="cmp" id={id}>
+      <h3>{title}</h3>
+      <p className="sub">{sub}</p>
+      <ul>
+        {line({ name: "오늘비", ...me }, true)}
+        {rows.map((row) => line(row, false))}
+      </ul>
+      <p className="foot">
+        {anyMissingAmount ? "— 는 그곳에서 값을 알려주지 않았다는 뜻이에요. " : ""}
+        세로선은 오늘비의 답이에요.
+      </p>
+    </div>
+  );
+}
+
+function Gauge({ blocks, now, open, onToggle }: {
+  blocks: AnswerBlock[];
+  now: number;
+  open: number | null;
+  onToggle(index: number): void;
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button.gc");
+    if (!target) return;
+    const all = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button.gc")];
+    const index = all.indexOf(target);
+    const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1 : event.key === "Home" ? 0 : event.key === "End" ? all.length - 1 : null;
+    if (next === null || !all[next]) return;
+    event.preventDefault();
+    all[next].focus();
+  };
+  return (
+    <div className="gauge" role="group" aria-label="3시간 단위 예보" onKeyDown={onKeyDown}>
+      {blocks.map((block, index) => {
+        const { past, current } = blockClock(block, now);
+        const p = shownPercent(block.probability);
+        return (
+          <button
+            key={block.startHour}
+            type="button"
+            className={`gc${past ? " past" : ""}`}
+            aria-expanded={open === index}
+            aria-controls="cmp-block"
+            aria-label={`${hourLabel(block.startHour)}부터 3시간, 비 올 확률 ${p === null ? "알 수 없음" : `${p}퍼센트`}, 강수량 ${block.amountMm === null ? "알 수 없음" : `${mmText(block.amountMm)}`}${current ? ", 지금" : ""}${past ? ", 지난 시간" : ""}`}
+            onClick={() => onToggle(index)}
+          >
+            <span className="nt" aria-hidden="true">{current ? "지금" : ""}</span>
+            <span className="gp num" aria-hidden="true">{p === null ? "—" : <>{p}<span>%</span></>}</span>
+            <span className="tank" aria-hidden="true">
+              <i className="wl" style={{ height: `${p ?? 0}%` }}>{open === index && <b className="rg" />}</i>
+            </span>
+            <span className="gt" aria-hidden="true">{block.startHour}시</span>
+            <span className="gm" aria-hidden="true">{mmText(block.amountMm)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function updatedAt(receivedAt: number): string {
+  const [hour, minute] = kstStamp(receivedAt).slice(11).split(":").map(Number);
+  return `${hour < 12 ? "오전" : "오후"} ${hour % 12 === 0 ? 12 : hour % 12}:${String(minute).padStart(2, "0")}`;
+}
+
+export function ForecastView({ forecast, location, receivedAt }: {
+  forecast: LocalForecastView;
+  location: ChosenForecastLocation;
+  receivedAt: number;
+}) {
+  const { now, refresh, refreshFailed, showChooser } = useForecastSession();
+  const days = buildDays(forecast);
+  const tabs = days.filter((entry) => entry.day.label === "오늘" || entry.day.label === "내일");
+  const [tabIndex, setTabIndex] = useState(0);
+  const [openBlock, setOpenBlock] = useState<number | null>(null);
+  const [openDay, setOpenDay] = useState<number | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
+  const day = selected?.day;
+  const p = shownPercent(day?.probability);
+  useWaterScene({ mode: "strip", percent: p, demo: false }, strip);
+
+  if (!selected || !day) {
+    return (
+      <div className="strip" ref={strip}>
+        <div className="wrap pagehead state">
+          <h1 className="state-h" id="forecast-heading" tabIndex={-1}>이 위치의 예보를 찾지 못했어요</h1>
+          <p className="words">지금은 예보를 내는 곳이 없어요. 잠시 뒤에 다시 불러와 주세요.</p>
+          <div className="actions">
+            <button type="button" className="btn2 primary" onClick={refresh}>다시 불러오기</button>
+            <button type="button" className="btn2" onClick={showChooser}>다른 지역 보기</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const umbrella = umbrellaCopy(day.probability);
+  const { words, window: rainWindow } = describeRainWindow(selected.blocks);
+  // The daily grade scores next-day forecasts, so the badge sits on tomorrow only.
+  const leader = selected.day.date === forecast.targetDate ? forecast.grades?.leader ?? null : null;
+  const description = describeForecastLocationSelection(location.selection);
+  const todayDate = days[0]?.day.date;
+  const dateChanged = todayDate !== undefined && kstStamp(now).slice(0, 10) > todayDate;
+  // A stale or silent service is already out of the blocks; say so rather than let the page look complete.
+  const degraded = (forecast.hourlyComparison?.sources ?? []).filter((source) => source.status !== "fresh").length;
+  const query = placeQuery(location);
+  const stationName = forecast.grades?.stationName ?? null;
+  const members = day.members.map((member) => member.name);
+
+  const pick = (index: number) => {
+    setTabIndex(index);
+    setOpenBlock(null);
+  };
+
+  return (
+    <>
+      <div className="strip" ref={strip}>
+        <div className="wrap pagehead">
+          <div className="tabs" role="group" aria-label="날짜">
+            {tabs.map((entry, index) => (
+              <button key={entry.day.date} type="button" aria-pressed={entry === selected} onClick={() => pick(index)}>
+                {entry.day.label} {percentText(entry.day.probability)}
+              </button>
+            ))}
+          </div>
+          <p className="loc">
+            <span>{forecast.locationName} · {monthDayWeekday(day.date)}</span>
+            <button type="button" className="linkbtn" onClick={showChooser}>다른 지역 보기</button>
+          </p>
+          <div className="answer">
+            <div className="big num" aria-hidden="true">{p === null ? "—" : <>{p}<sup>%</sup></>}</div>
+            <div className="say">
+              <div className="lbl">
+                {day.label} 비가 올 확률 <span className="sr">{p === null ? "알 수 없음" : `${p}퍼센트`}</span>
+              </div>
+              <h1 id="forecast-heading" tabIndex={-1}>{umbrella ? umbrella.title : "비 올 확률을 아직 알 수 없어요"}</h1>
+              {words && <p className="words">{words}{rainWindow ? ` · ${rainWindow}` : ""}</p>}
+              <p className="meta">
+                예상 강수량 {mmText(day.amountMm)} · 최고 {temperatureText(selected.high)} 최저 {temperatureText(selected.low)}
+              </p>
+              {leader && (
+                <p className="badge"><span>요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></span></p>
+              )}
+            </div>
+          </div>
+          <p className="trust">
+            {serviceCount(forecast.comparedProviderCount)}의 예보를 비교했어요. <Link href={`/grades${query}`}>성적표 보기</Link>
+          </p>
+        </div>
+      </div>
+
+      <div className="wrap">
+        {(dateChanged || refreshFailed || degraded > 0) && (
+          <div className="notes" role="status">
+            {dateChanged && <p>날짜가 바뀌었어요. 새로 불러오면 오늘 예보를 볼 수 있어요.</p>}
+            {refreshFailed && <p>새 예보를 불러오지 못해 이전 예보를 보여드려요.</p>}
+            {degraded > 0 && <p>{serviceCount(degraded)}은 최신 예보를 받지 못해 이전 응답이거나 비교에서 빠져 있어요.</p>}
+            {(dateChanged || refreshFailed) && <button type="button" className="btn2" onClick={refresh}>새로 불러오기</button>}
+          </div>
+        )}
+
+        <section className="blk" aria-labelledby="h-hours">
+          <div className="sech">
+            <h2 id="h-hours">{day.label} 시간대별</h2>
+            <p>3시간마다 비 올 확률과 강수량</p>
+          </div>
+          {selected.blocks ? (
+            <>
+              <Gauge blocks={selected.blocks} now={now} open={openBlock} onToggle={(index) => setOpenBlock(openBlock === index ? null : index)} />
+              <p className="gleg">물이 찬 높이가 비 올 확률이에요. 점선 위로 차오르면 우산을 꼭 챙기세요.</p>
+              <div id="cmp-block">
+                {openBlock !== null && selected.blocks[openBlock] ? (
+                  <BlockComparison day={day} block={selected.blocks[openBlock]} />
+                ) : (
+                  <p className="hint">시간을 누르면 {serviceCount(members.length || forecast.comparedProviderCount)}의 예보를 나란히 볼 수 있어요.</p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="empty" role="status">
+              <p>시간대별 예보를 불러오지 못했어요.</p>
+              <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>
+            </div>
+          )}
+        </section>
+
+        <section className="blk" aria-labelledby="h-week">
+          <div className="sech">
+            <h2 id="h-week">이번 주</h2>
+            <p>한 줄이 하루예요</p>
+          </div>
+          <ul className="week">
+            {days.map((entry, index) => {
+              const w = entry.day;
+              const wp = shownPercent(w.probability);
+              return (
+                <li key={w.date}>
+                  <button
+                    type="button"
+                    className="day"
+                    aria-expanded={openDay === index}
+                    aria-controls={`cmp-day-${index}`}
+                    aria-label={`${dayName(w)}, 비 올 확률 ${wp === null ? "알 수 없음" : `${wp}퍼센트`}, 강수량 ${mmText(w.amountMm)}, 최고 ${temperatureText(entry.high)} 최저 ${temperatureText(entry.low)}`}
+                    onClick={() => setOpenDay(openDay === index ? null : index)}
+                  >
+                    <span className="d">{dayName(w)}</span>
+                    <span className="lvl" aria-hidden="true"><i style={{ width: `${wp ?? 0}%` }} /></span>
+                    <span className="pp num" aria-hidden="true">{wp === null ? "—" : <>{wp}<span>%</span></>}</span>
+                    <span className="mm" aria-hidden="true">{mmText(w.amountMm)}</span>
+                    <span className="tmp" aria-hidden="true">{temperatureText(entry.high)} / {temperatureText(entry.low)}</span>
+                  </button>
+                  <div id={`cmp-day-${index}`}>
+                    {openDay === index && (
+                      <DayComparison day={w} />
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {openDay === null && <p className="hint">날짜를 누르면 {serviceCount(members.length || forecast.comparedProviderCount)}의 하루 예보를 나란히 볼 수 있어요.</p>}
+        </section>
+
+        <footer className="foot">
+          <p>
+            {forecast.locationName}
+            {location.selection.kind === "device" || forecast.locationName === DEVICE_PLACEHOLDER_NAME
+              ? ` · ${description.source} · ${description.precision}`
+              : ` · ${description.precision}`}
+            {stationName ? ` · ${stationName} 관측소 기준` : ""} · {updatedAt(receivedAt)} 업데이트
+          </p>
+          <p>예보: {members.length ? members.join(" · ") : "Open-Meteo · 기상청 · Pirate Weather · WeatherAPI · Visual Crossing"}. 관측 검증: 기상청 ASOS.</p>
+        </footer>
+      </div>
+    </>
+  );
+}
+
+function BlockComparison({ day, block }: { day: LocalForecastWeekDay; block: AnswerBlock }) {
+  const rows = block.members.map((member) => ({ name: member.name, probability: member.probability, amountMm: member.amountMm }));
+  const spread = spreadSentence(rows);
+  return (
+    <Comparison
+      id="cmp-block-body"
+      title={`${day.label} ${hourLabel(block.startHour)}부터 3시간`}
+      sub={spread ? `같은 시간인데 ${spread}` : "같은 시간에 각 곳이 내놓은 예보예요."}
+      me={{ probability: block.probability, amountMm: block.amountMm }}
+      rows={rows}
+    />
+  );
+}
+
+function DayComparison({ day }: { day: LocalForecastWeekDay }) {
+  // Whole-day numbers, never the strongest block.
+  const rows = day.members.map((member) => ({ name: member.name, probability: member.probability, amountMm: member.amountMm }));
+  const spread = spreadSentence(rows);
+  return (
+    <Comparison
+      id={`cmp-day-body-${day.date}`}
+      title={`${dayName(day)} 하루 비교`}
+      sub={`하루 전체로 본 확률과 강수량이에요.${spread ? ` ${spread}` : ""}`}
+      me={{ probability: day.probability, amountMm: day.amountMm }}
+      rows={rows}
+    />
+  );
+}

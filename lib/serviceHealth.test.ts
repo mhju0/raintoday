@@ -11,15 +11,32 @@ const now = new Date("2026-11-28T23:20:00+09:00");
 const hours = Object.fromEntries(Array.from({ length: 26 }, (_, i) => [
   Date.parse("2026-11-29T00:00:00+09:00") + i * 3_600_000, { chance: 0, amount: 0 },
 ]));
-const chanceOnly = Object.fromEntries(Object.keys(hours).map((stamp) => [stamp, { chance: 0, amount: null }]));
+type Block = { probability: number | null; amountMm: number | null };
+const day = (date: string, block: (index: number) => Block) => ({
+  date,
+  blocks: Array.from({ length: 8 }, (_, index) => ({
+    date, startHour: index * 3, members: [], past: false, current: false, ...block(index),
+  })),
+});
+const fullBlocks = [
+  day("2026-11-28", () => ({ probability: 10, amountMm: 0 })),
+  day("2026-11-29", (index) => ({ probability: 20 + index, amountMm: index === 0 ? null : 0.4 })),
+];
+const table = (unit: "day" | "block") => ({ unit, status: "ranked", matchedDays: 27, units: 27, wetUnits: 5, rows: [] });
+const readyGrades = {
+  status: "ready", stationName: "서울", asOf: "2026-11-27", windowDays: 30, minimumMatchedDays: 16, minimumWetDays: 3,
+  daily: table("day"), hourly: table("block"), leader: { id: "weather-api", name: "WeatherAPI" }, recentDays: [],
+};
 const fullForecast = {
   influence: EXPECTED_FORECAST_PROVIDER_IDS.map((id) => ({ id })),
   recommendation: { precipitationProbability: 42 },
   hourlyComparison: {
     dates: ["2026-11-28", "2026-11-29"],
     asOf: +now,
-    sources: ["open-meteo", "kma", "visual-crossing", "weather-api"].map((id) => ({ id, status: "fresh", hours: id === "kma" ? chanceOnly : hours })),
+    sources: ["open-meteo", "kma", "visual-crossing", "weather-api"].map((id) => ({ id, status: "fresh", hours })),
   },
+  blocks: fullBlocks,
+  grades: readyGrades,
   evidence: { reason: "benchmark-regression" },
 };
 
@@ -27,7 +44,6 @@ test("a complete forecast passes on the first request", async () => {
   let calls = 0;
   const delays: number[] = [];
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => {
       calls += 1;
       return Response.json(fullForecast);
@@ -42,7 +58,7 @@ test("a complete forecast passes on the first request", async () => {
     attempts: 1,
     providerCount: 5,
     probability: 42,
-    diagnostics: "hourly chance 21/21 hours; hourly amount 7/7 blocks; hourly sources open-meteo=fresh, kma=fresh, weather-api=fresh, visual-crossing=fresh; station evidence benchmark-regression",
+    diagnostics: "tomorrow's blocks chance 8/8, amount 7/8; hourly sources open-meteo=fresh, kma=fresh, weather-api=fresh, visual-crossing=fresh; station evidence benchmark-regression; grades days ranked, blocks ranked",
     recovered: false,
     firstFailure: null,
   });
@@ -52,7 +68,6 @@ test("an incomplete 200 is confirmed once after the provider failure cooldown", 
   let calls = 0;
   const delays: number[] = [];
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => Response.json(calls++ === 0
       ? { ...fullForecast, influence: fullForecast.influence.slice(0, 4) }
       : fullForecast),
@@ -78,7 +93,6 @@ test("duplicate provider ids cannot make a partial response pass", async () => {
     ],
   };
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => {
       calls += 1;
       return Response.json(duplicate);
@@ -94,7 +108,6 @@ test("duplicate provider ids cannot make a partial response pass", async () => {
 test("an absent recommendation probability cannot pass", async () => {
   let calls = 0;
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => {
       calls += 1;
       return Response.json({ influence: fullForecast.influence, recommendation: {} });
@@ -111,7 +124,6 @@ test("retryable HTTP failures cancel their bodies and do not expose fetch errors
   let cancelled = false;
   let calls = 0;
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => {
       calls += 1;
       if (calls === 1) {
@@ -187,7 +199,7 @@ test("the service-health script logs and recovers a transient partial forecast",
   assert.equal(result.exitCode, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /forecast attempt 1 incomplete.*missing visual-crossing/);
   assert.match(result.stdout, /forecast.*recovered on attempt 2/);
-  assert.match(result.stdout, /4\/4 checks passed/);
+  assert.match(result.stdout, /5\/5 checks passed/);
 });
 
 test("the service-health script fails after one confirmation stays partial", async () => {
@@ -198,43 +210,61 @@ test("the service-health script fails after one confirmation stays partial", asy
   assert.match(result.stdout, /failing: forecast/);
 });
 
-test("a daily success with no aligned hourly coverage or working evidence fails health", async () => {
+test("a daily success with an empty 3-hour row or no working evidence fails health", async () => {
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => Response.json({
       ...fullForecast,
       evidence: { reason: "database-unavailable" },
-      hourlyComparison: { ...fullForecast.hourlyComparison, sources: [] },
+      blocks: [fullBlocks[0], day("2026-11-29", (index) => ({ probability: index < 5 ? 30 : null, amountMm: null }))],
     }),
     delay: async () => {},
   });
   assert.equal(result.ok, false);
   if (!result.ok) {
-    assert.match(result.detail, /hourly chance 0\/21 hours; hourly amount 0\/7 blocks/);
+    assert.match(result.detail, /tomorrow's blocks chance 5\/8, amount 0\/8/);
     assert.match(result.detail, /station evidence database-unavailable/);
     assert.equal(result.attempts, 2);
   }
 });
 
-test("missing ensemble-only amounts are distinct from intentional station absence and can recover", async () => {
-  const sources = fullForecast.hourlyComparison.sources.map((source) =>
-    source.id === "open-meteo"
-      ? { ...source, hours: chanceOnly }
-      : source);
+test("missing block amounts with intentional station absence can recover", async () => {
   let calls = 0;
   const result = await checkForecastResponse("https://example.test/forecast", {
-    now: () => +now,
     fetchImpl: async () => Response.json({
       ...fullForecast,
       evidence: { reason: "no-eligible-station" },
-      hourlyComparison: calls++ === 0 ? { ...fullForecast.hourlyComparison, sources } : fullForecast.hourlyComparison,
+      grades: { ...readyGrades, status: "no-station", daily: null, hourly: null, leader: null },
+      blocks: calls++ === 0 ? [fullBlocks[0], day("2026-11-29", () => ({ probability: 20, amountMm: null }))] : fullBlocks,
     }),
     delay: async () => {},
   });
   assert.equal(result.ok, true);
   if (result.ok) {
     assert.equal(result.recovered, true);
-    assert.match(result.firstFailure ?? "", /hourly chance 21\/21 hours; hourly amount 0\/7 blocks/);
-    assert.match(result.diagnostics, /station evidence no-eligible-station/);
+    assert.match(result.firstFailure ?? "", /tomorrow's blocks chance 8\/8, amount 0\/8/);
+    assert.match(result.diagnostics, /station evidence no-eligible-station; grades no-station/);
   }
+});
+
+test("a 성적표 that cannot read its records fails health, the hourly tables included", async () => {
+  const cases: [unknown, RegExp][] = [
+    [{ ...readyGrades, hourly: null }, /grades days ranked, blocks unreadable/],
+    [{ ...readyGrades, status: "unavailable", daily: null, hourly: null }, /grades unavailable/],
+    [null, /grades absent/],
+    [{ ...readyGrades, blocks: undefined, hourly: table("block"), daily: null }, /grades ready without a daily table/],
+  ];
+  for (const [grades, pattern] of cases) {
+    const result = await checkForecastResponse("https://example.test/forecast", {
+      fetchImpl: async () => Response.json({ ...fullForecast, grades }),
+      delay: async () => {},
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.detail, pattern);
+  }
+  const unreadableBlocks = await checkForecastResponse("https://example.test/forecast", {
+    fetchImpl: async () => Response.json({ ...fullForecast, blocks: [fullBlocks[0]] }),
+    delay: async () => {},
+  });
+  assert.equal(unreadableBlocks.ok, false);
+  if (!unreadableBlocks.ok) assert.match(unreadableBlocks.detail, /3-hour blocks unreadable/);
 });

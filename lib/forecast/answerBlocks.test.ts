@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAnswerBlocks } from "./answerBlocks.ts";
+import { HOURLY_HORIZON_HOURS } from "../providers/base.ts";
 import type { HourlyForecast, ProviderSnapshot } from "../types.ts";
 
 const TODAY = "2026-12-04";
@@ -120,4 +121,9 @@ test("a stale service is listed with nulls and leaves the mean to the others", (
   const members = today.blocks[2].members;
   assert.deepEqual(members.map((member) => member.probability), [60, null, null, null]);
   assert.equal(today.blocks[2].probability, 60);
+});
+
+test("adapters keep enough hours for tomorrow's last block from any hour of today", () => {
+  // At 00:xx KST, tomorrow's 21–24 block needs the hour-ending stamp at 00:00 two days on: 49 entries.
+  assert.ok(HOURLY_HORIZON_HOURS >= 49);
 });

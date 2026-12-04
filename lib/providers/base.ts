@@ -8,11 +8,11 @@ import type {
 import type { ForecastLocation } from "../location.ts";
 
 /**
- * Hours of hourly series an adapter keeps, counted from the current hour. The ribbon
- * draws 24 of them; the Evening Capture reads to the end of tomorrow, which is up
- * to 29 hours ahead at 19:30 KST.
+ * Hours of hourly series an adapter keeps, counted from the current hour. The page
+ * shows every 3-hour block of today and tomorrow, and tomorrow's last block reads the
+ * hour-ending stamp at 00:00 the day after: up to 49 hours ahead at 00:xx KST.
  */
-export const HOURLY_HORIZON_HOURS = 30;
+export const HOURLY_HORIZON_HOURS = 50;
 
 /** One upstream response normalized into every forecast view consumers need. */
 export interface NormalizedForecast {
