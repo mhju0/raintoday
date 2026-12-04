@@ -1,6 +1,7 @@
 import { buildForecastBlocks } from "./forecast/blocks.ts";
 import { readTimeline, type TimelineReading } from "./forecast/rainWindow.ts";
 import type { LocalForecastEvidence, LocalForecastResponse } from "./localForecast.ts";
+import type { AnswerDayBlocks, GradesView } from "./answerView.ts";
 import type { WeatherCondition } from "./types.ts";
 import { evidenceProximity, type EvidenceProximity } from "./performance/stations.ts";
 
@@ -217,6 +218,10 @@ export interface LocalForecastView {
   week: LocalForecastWeekDay[];
   /** Null without a Station Match, or for a response built before 2.8.0. */
   recentRecord: LocalForecastRecentRecord | null;
+  /** 3-hour answer blocks for today and tomorrow. Absent until the server builds them; the page then shows no gauges. */
+  blocks?: AnswerDayBlocks[];
+  /** The 성적표. Absent or null until the server builds it; the page then says the record is still being collected. */
+  grades?: GradesView | null;
 }
 
 /**
