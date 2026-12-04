@@ -89,6 +89,35 @@ export function blockClock(block: Pick<AnswerBlock, "date" | "startHour">, now: 
   return { past: now >= start + THREE_HOURS, current: now >= start && now < start + THREE_HOURS };
 }
 
+export interface StripBlock<T> {
+  block: T;
+  /** Stable across re-renders as the strip rolls: "YYYY-MM-DD-H". */
+  key: string;
+  /** The block falls on the day after the clock's own KST date. */
+  tomorrow: boolean;
+}
+
+const KST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/**
+ * The today strip: the block the clock is in comes first, then the following
+ * ones across midnight, up to `count`. Past blocks drop out as the clock moves,
+ * so a page left open keeps rolling. Returns an empty list when nothing is left.
+ */
+export function rollingBlocks<T extends Pick<AnswerBlock, "date" | "startHour">>(
+  dayBlocks: readonly (readonly T[] | undefined)[],
+  now: number,
+  count = 8,
+): StripBlock<T>[] {
+  const today = KST_DATE.format(new Date(now));
+  return dayBlocks
+    .flatMap((blocks) => blocks ?? [])
+    .filter((block) => !blockClock(block, now).past)
+    .sort((a, b) => blockStart(a) - blockStart(b))
+    .slice(0, count)
+    .map((block) => ({ block, key: `${block.date}-${block.startHour}`, tomorrow: block.date > today }));
+}
+
 /**
  * When it rains, in a few words: the first and last block at or above the
  * umbrella line. A day with no block data says nothing about timing.

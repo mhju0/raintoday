@@ -1807,3 +1807,20 @@ light and 88% in dark, blurred), so the information is always in front of the wa
 the shader's worst water behind it. Sheet padding is in pixels so that enlarged text
 does not push the 성적표 off a 320px screen. Only the landing page's water responds
 to the pointer.
+
+## 2026-12-05 — The 오늘 row rolls with the clock (3.0.5)
+
+**Decision.** At the owner's request, the 오늘 row of 3-hour gauges starts at the block
+the clock is in instead of at midnight. Blocks drop out as they end, and tomorrow's
+blocks follow today's, so the row always reaches about 24 hours ahead; its heading is
+앞으로 24시간 and the first block after midnight is marked 내일. Before this, the row
+showed the calendar day's eight blocks and faded the past ones, and the early ones
+were empty because services no longer forecast hours that have passed.
+
+- Each block names its range, 3시 over a smaller ~6시, because a lone 3시 read as a
+  moment rather than three hours. The two lines fit eight columns on a 384px screen.
+- The row uses the page's live clock, which ticks every minute, so a page left open keeps
+  rolling. A block's open comparison is tied to the block itself, not its position.
+- 내일 and the hero answer still use the fixed calendar blocks; only the row changed. When
+  tomorrow's blocks are missing the row is shorter rather than padded.
+

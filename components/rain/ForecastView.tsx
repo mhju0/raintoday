@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
@@ -13,7 +13,9 @@ import {
   mmText,
   monthDayWeekday,
   percentText,
+  rollingBlocks,
   serviceCount,
+  type StripBlock,
   shownPercent,
   umbrellaCopy,
 } from "@/lib/ui/answer";
@@ -112,10 +114,10 @@ function Comparison({ id, title, sub, me, rows }: {
 }
 
 function Gauge({ blocks, now, open, onToggle }: {
-  blocks: AnswerBlock[];
+  blocks: StripBlock<AnswerBlock>[];
   now: number;
-  open: number | null;
-  onToggle(index: number): void;
+  open: string | null;
+  onToggle(key: string): void;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button.gc");
@@ -128,26 +130,29 @@ function Gauge({ blocks, now, open, onToggle }: {
     all[next].focus();
   };
   return (
-    <div className="gauge" role="group" aria-label="3시간 단위 예보" onKeyDown={onKeyDown}>
-      {blocks.map((block, index) => {
+    <div className="gauge" role="group" aria-label="3시간 단위 예보" onKeyDown={onKeyDown} style={{ "--n": blocks.length } as CSSProperties}>
+      {blocks.map(({ block, key, tomorrow }, index) => {
         const { past, current } = blockClock(block, now);
         const p = shownPercent(block.probability);
+        // Mark the first block of the next day so a strip that crosses midnight says so.
+        const nextDay = tomorrow && (index === 0 || !blocks[index - 1].tomorrow);
+        const end = block.startHour + 3;
         return (
           <button
-            key={block.startHour}
+            key={key}
             type="button"
             className={`gc${past ? " past" : ""}`}
-            aria-expanded={open === index}
+            aria-expanded={open === key}
             aria-controls="cmp-block"
-            aria-label={`${hourLabel(block.startHour)}부터 3시간, 비 올 확률 ${p === null ? "알 수 없음" : `${p}퍼센트`}, 강수량 ${block.amountMm === null ? "알 수 없음" : `${mmText(block.amountMm)}`}${current ? ", 지금" : ""}${past ? ", 지난 시간" : ""}`}
-            onClick={() => onToggle(index)}
+            aria-label={`${hourLabel(block.startHour)}부터 ${hourLabel(end)}까지${tomorrow ? "(내일)" : ""}, 비 올 확률 ${p === null ? "알 수 없음" : `${p}퍼센트`}, 강수량 ${block.amountMm === null ? "알 수 없음" : `${mmText(block.amountMm)}`}${current ? ", 지금" : ""}${past ? ", 지난 시간" : ""}`}
+            onClick={() => onToggle(key)}
           >
-            <span className="nt" aria-hidden="true">{current ? "지금" : ""}</span>
+            <span className={`nt${nextDay && !current ? " nd" : ""}`} aria-hidden="true">{current ? "지금" : nextDay ? "내일" : ""}</span>
             <span className="gp num" aria-hidden="true">{p === null ? "—" : <>{p}<span>%</span></>}</span>
             <span className="tank" aria-hidden="true">
-              <i className="wl" style={{ height: `${p ?? 0}%` }}>{open === index && <b className="rg" />}</i>
+              <i className="wl" style={{ height: `${p ?? 0}%` }}>{open === key && <b className="rg" />}</i>
             </span>
-            <span className="gt" aria-hidden="true">{block.startHour}시</span>
+            <span className="gt" aria-hidden="true">{block.startHour}시<span className="ge">~{end}시</span></span>
             <span className="gm" aria-hidden="true">{mmText(block.amountMm)}</span>
           </button>
         );
@@ -170,7 +175,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const days = buildDays(forecast);
   const tabs = days.filter((entry) => entry.day.label === "오늘" || entry.day.label === "내일");
   const [tabIndex, setTabIndex] = useState(0);
-  const [openBlock, setOpenBlock] = useState<number | null>(null);
+  const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
   const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
   const day = selected?.day;
@@ -201,6 +206,15 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const query = placeQuery(location);
   const stationName = forecast.grades?.stationName ?? null;
   const members = day.members.map((member) => member.name);
+
+  // 오늘 rolls: the block the clock is in comes first and tomorrow's blocks follow it.
+  // Other days, or a 오늘 with nothing left to show, keep their fixed 0–24 blocks.
+  const live = day.label === "오늘" ? rollingBlocks(days.map((entry) => entry.blocks), now) : [];
+  const rolling = live.length > 0;
+  const strip: StripBlock<AnswerBlock>[] = rolling
+    ? live
+    : (selected.blocks ?? []).map((block) => ({ block, key: `${block.date}-${block.startHour}`, tomorrow: false }));
+  const opened = strip.find((entry) => entry.key === openBlock) ?? null;
 
   const pick = (index: number) => {
     setTabIndex(index);
@@ -280,19 +294,19 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
         <section className="blk" aria-labelledby="h-hours">
           <div className="sech">
-            <h2 id="h-hours">{day.label} 시간대별</h2>
+            <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
           </div>
-          {selected.blocks ? (
+          {strip.length > 0 ? (
             <>
-              <Gauge blocks={selected.blocks} now={now} open={openBlock} onToggle={(index) => setOpenBlock(openBlock === index ? null : index)} />
+              <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key) => setOpenBlock(openBlock === key ? null : key)} />
               <div className="gleg">
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
                 <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
               </div>
               <div id="cmp-block">
-                {openBlock !== null && selected.blocks[openBlock] ? (
-                  <BlockComparison day={day} block={selected.blocks[openBlock]} />
+                {opened ? (
+                  <BlockComparison day={days.find((entry) => entry.day.date === opened.block.date)?.day ?? day} block={opened.block} />
                 ) : (
                   <p className="hint">시간을 누르면 {serviceCount(members.length || forecast.comparedProviderCount)}의 예보를 나란히 볼 수 있어요.</p>
                 )}

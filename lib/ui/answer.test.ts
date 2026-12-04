@@ -9,6 +9,7 @@ import {
   mmText,
   percentText,
   recentVerdict,
+  rollingBlocks,
   serviceCount,
   umbrellaCopy,
 } from "./answer.ts";
@@ -86,6 +87,25 @@ test("blocks are past, current or ahead by the live KST clock", () => {
   assert.deepEqual(blockClock(b, at("12:00")), { past: false, current: true });
   assert.deepEqual(blockClock(b, at("14:59")), { past: false, current: true });
   assert.deepEqual(blockClock(b, at("15:00")), { past: true, current: false });
+});
+
+test("the today strip starts at the block the clock is in and rolls across midnight", () => {
+  const day = (date: string) => [0, 3, 6, 9, 12, 15, 18, 21].map((startHour) => ({ date, startHour }));
+  const today = day("2026-12-05");
+  const tomorrow = day("2026-12-06");
+  const at = (stamp: string) => Date.parse(`${stamp}+09:00`);
+  const hours = (strip: ReturnType<typeof rollingBlocks>) => strip.map(({ block, tomorrow: next }) => `${next ? "+" : ""}${block.startHour}`);
+
+  assert.deepEqual(hours(rollingBlocks([today, tomorrow], at("2026-12-05T03:40"))), ["3", "6", "9", "12", "15", "18", "21", "+0"]);
+  assert.deepEqual(hours(rollingBlocks([today, tomorrow], at("2026-12-05T08:59"))), ["6", "9", "12", "15", "18", "21", "+0", "+3"]);
+  assert.deepEqual(hours(rollingBlocks([today, tomorrow], at("2026-12-05T09:00"))), ["9", "12", "15", "18", "21", "+0", "+3", "+6"]);
+  assert.deepEqual(hours(rollingBlocks([today, tomorrow], at("2026-12-05T22:30"))), ["21", "+0", "+3", "+6", "+9", "+12", "+15", "+18"]);
+  // A page loaded yesterday and left open past midnight: its "tomorrow" is now today, so nothing is marked as the next day.
+  assert.deepEqual(hours(rollingBlocks([day("2026-12-04"), today], at("2026-12-05T00:10"))), ["0", "3", "6", "9", "12", "15", "18", "21"]);
+  // Without tomorrow's blocks the strip is shorter, never padded.
+  assert.deepEqual(hours(rollingBlocks([today, undefined], at("2026-12-05T19:00"))), ["18", "21"]);
+  assert.deepEqual(rollingBlocks([today, undefined], at("2026-12-06T01:00")), []);
+  assert.equal(rollingBlocks([today, tomorrow], at("2026-12-05T03:40"))[0].key, "2026-12-05-3");
 });
 
 test("a recent day is judged against the umbrella line, and unknown without a record", () => {

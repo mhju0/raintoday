@@ -211,19 +211,23 @@ test("the 'lately most accurate here' badge shows only when the server names a l
   }
 });
 
-test("the 3-hour gauges mark the current block, fade the past and open a comparison on tap", async () => {
+test("the 3-hour gauges start at the current block, roll into tomorrow and open a comparison on tap", async () => {
   const app = await mount({ path: `/${SEOUL_QUERY}` });
   const tanks = [...app.container.querySelectorAll<HTMLElement>(".gc")];
   assert.equal(tanks.length, 8);
-  assert.equal(app.container.querySelectorAll(".gc.past").length, 5, "00 to 15 are over at 15:10");
-  assert.equal(app.container.querySelector(".gc .nt")?.textContent, "", "no marker before the current block");
-  assert.equal([...app.container.querySelectorAll(".nt")].filter((node) => node.textContent === "지금").length, 1);
-  assert.equal(app.container.querySelector<HTMLElement>(".gc:nth-child(6) .wl")?.style.height, "15%");
-  await app.clickText(".gc", "18시");
+  assert.match(app.text(), /앞으로 24시간/);
+  assert.equal(app.container.querySelectorAll(".gc.past").length, 0, "past blocks leave the strip");
+  assert.equal(app.container.querySelector(".gc .nt")?.textContent, "지금", "the block the clock is in comes first");
+  assert.equal(app.container.querySelector(".gc .gt")?.textContent, "15시~18시", "each block names its range");
+  assert.equal([...app.container.querySelectorAll(".nt")].filter((node) => node.textContent === "내일").length, 1, "the first block after midnight is marked");
+  assert.equal(app.container.querySelector<HTMLElement>(".gc:nth-child(1) .wl")?.style.height, "15%");
+  await app.clickText(".gc", "18시~21시");
   assert.match(app.text(), /오늘 오후 6시부터 3시간/);
   for (const name of ["오늘비", "Open-Meteo", "기상청", "Pirate Weather", "WeatherAPI", "Visual Crossing"]) assert.match(app.text(), new RegExp(name));
   assert.match(app.text(), /— 는 그곳에서 값을 알려주지 않았다는 뜻이에요/, "a service with no amount says so");
-  assert.equal(app.container.querySelector(".gc[aria-expanded=true]")?.textContent?.includes("18시"), true);
+  assert.equal(app.container.querySelector(".gc[aria-expanded=true]")?.textContent?.includes("18시~21시"), true);
+  await app.clickText(".gc", "0시~3시");
+  assert.match(app.text(), /내일 오전 12시부터 3시간/, "a block after midnight compares against tomorrow");
   await app.unmount();
 });
 
