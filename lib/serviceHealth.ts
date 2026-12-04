@@ -1,5 +1,6 @@
 import { DEFAULT_FAILURE_RETRY_MS } from "./cache.ts";
-import { HOURLY_ALIGNMENT, hourlyRibbon, type HourlyComparison } from "./forecast/hourlyComparison.ts";
+import type { AnswerDayBlocks, GradesView } from "./answerView.ts";
+import { HOURLY_ALIGNMENT, type HourlyComparison } from "./forecast/hourlyComparison.ts";
 import type { LocalForecastEvidence } from "./localForecast.ts";
 
 export const EXPECTED_FORECAST_PROVIDER_IDS = [
@@ -22,7 +23,6 @@ interface ForecastCheckDependencies {
   delay?: (ms: number) => Promise<void>;
   requestTimeoutMs?: number;
   requestInit?: RequestInit;
-  now?: () => number;
   onIncomplete?: (detail: string, attempt: number) => void;
 }
 
@@ -60,29 +60,47 @@ const STATION_EVIDENCE_HEALTH = {
   "database-unavailable": false,
 } satisfies Record<LocalForecastEvidence["reason"], boolean>;
 
-function inspectHourlyCoverage(comparison: HourlyComparison | undefined, at: number) {
-  if (!Array.isArray(comparison?.dates) || comparison.dates.length !== 2 ||
-      !comparison.dates.every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)) ||
-      !Array.isArray(comparison.sources) || comparison.sources.some((source) =>
-        !source || !Object.hasOwn(HOURLY_ALIGNMENT, source.id) || !source.hours ||
-        !["fresh", "stale", "unavailable"].includes(source.status)) ||
-      new Set(comparison.sources.map((source) => source.id)).size !== comparison.sources.length) {
-    return { ok: false, detail: "hourly coverage unreadable" };
-  }
-  const blocks = hourlyRibbon(comparison, at);
-  const completeHours = blocks.reduce((total, block) => total + block.completeHours, 0);
-  const chanceHours = blocks.reduce((total, block) => total + block.chanceHours, 0);
-  const fullBlocks = blocks.filter((block) => block.completeHours === 3);
-  const amountBlocks = fullBlocks.filter((block) => block.sum !== null).length;
-  const sources = Object.keys(HOURLY_ALIGNMENT).map((id) =>
-    `${id}=${comparison.sources.find((source) => source.id === id)?.status ?? "absent"}`);
+/** Each hourly source's freshness, as the page's "some services are late" note reads it. */
+function hourlySources(comparison: HourlyComparison | undefined): string {
+  const sources = Array.isArray(comparison?.sources) ? comparison.sources : [];
+  return Object.keys(HOURLY_ALIGNMENT).map((id) =>
+    `${id}=${sources.find((source) => source?.id === id)?.status ?? "absent"}`).join(", ");
+}
+
+/**
+ * The 3-hour row the page draws: tomorrow's eight blocks must all carry a chance
+ * (the 50-hour horizon covers them at any hour), and at least one an amount, so a
+ * provider that drops its amounts is noticed.
+ */
+function inspectAnswerBlocks(days: unknown) {
+  const readable = Array.isArray(days) && days.length === 2 && days.every((day) =>
+    typeof day === "object" && day !== null && Array.isArray((day as AnswerDayBlocks).blocks) &&
+    (day as AnswerDayBlocks).blocks.length === 8);
+  if (!readable) return { ok: false, detail: "3-hour blocks unreadable" };
+  const tomorrow = (days as AnswerDayBlocks[])[1].blocks;
+  const chance = tomorrow.filter((block) => typeof block?.probability === "number").length;
+  const amount = tomorrow.filter((block) => typeof block?.amountMm === "number").length;
   return {
-    ok: chanceHours > 0 && amountBlocks > 0,
-    detail: `hourly chance ${chanceHours}/${completeHours} hours; hourly amount ${amountBlocks}/${fullBlocks.length} blocks; hourly sources ${sources.join(", ")}`,
+    ok: chance === 8 && amount > 0,
+    detail: `tomorrow's blocks chance ${chance}/8, amount ${amount}/8`,
   };
 }
 
-function inspectForecast(body: unknown, at: number):
+/**
+ * The 성적표. Records that cannot be read fail health, including a ready view whose
+ * hourly table is null: that is how a missing read grant on the hourly tables shows.
+ */
+function inspectGrades(grades: unknown) {
+  if (typeof grades !== "object" || grades === null) return { ok: false, detail: "grades absent" };
+  const view = grades as Partial<GradesView>;
+  if (view.status === "no-station") return { ok: true, detail: "grades no-station" };
+  if (view.status !== "ready") return { ok: false, detail: `grades ${String(view.status)}` };
+  if (!view.daily) return { ok: false, detail: "grades ready without a daily table" };
+  if (!view.hourly) return { ok: false, detail: `grades days ${view.daily.status}, blocks unreadable` };
+  return { ok: true, detail: `grades days ${view.daily.status}, blocks ${view.hourly.status}` };
+}
+
+function inspectForecast(body: unknown):
   | { ok: true; providerCount: number; probability: number; diagnostics: string }
   | { ok: false; detail: string } {
   if (typeof body !== "object" || body === null) {
@@ -92,6 +110,8 @@ function inspectForecast(body: unknown, at: number):
     influence?: unknown;
     recommendation?: { precipitationProbability?: unknown };
     hourlyComparison?: HourlyComparison;
+    blocks?: unknown;
+    grades?: unknown;
     evidence?: { reason?: unknown };
   };
   const ids = Array.isArray(response.influence)
@@ -115,13 +135,15 @@ function inspectForecast(body: unknown, at: number):
     probability >= 0 && probability <= 100;
   if (!usableProbability) failures.push(`probability not usable: ${String(probability)}`);
 
-  const hourly = inspectHourlyCoverage(response.hourlyComparison, at);
+  const blocks = inspectAnswerBlocks(response.blocks);
+  const grades = inspectGrades(response.grades);
   const reason = response.evidence?.reason;
   const knownReason = typeof reason === "string" && Object.hasOwn(STATION_EVIDENCE_HEALTH, reason)
     ? reason as LocalForecastEvidence["reason"] : null;
   const evidenceOk = knownReason !== null && STATION_EVIDENCE_HEALTH[knownReason];
-  const diagnostics = `${hourly.detail}; station evidence ${knownReason ?? "unreadable"}`;
-  if (failures.length || !usableProbability || !hourly.ok || !evidenceOk) {
+  const diagnostics = `${blocks.detail}; hourly sources ${hourlySources(response.hourlyComparison)}; ` +
+    `station evidence ${knownReason ?? "unreadable"}; ${grades.detail}`;
+  if (failures.length || !usableProbability || !blocks.ok || !grades.ok || !evidenceOk) {
     return { ok: false, detail: [...failures, diagnostics].join("; ") };
   }
   return { ok: true, providerCount, probability, diagnostics };
@@ -173,7 +195,7 @@ export async function checkForecastResponse(
       await delay(TRANSPORT_RETRY_GAP_MS);
       continue;
     }
-    const inspected = inspectForecast(body, (dependencies.now ?? Date.now)());
+    const inspected = inspectForecast(body);
     if (inspected.ok) {
       return {
         ok: true,

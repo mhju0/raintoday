@@ -101,14 +101,14 @@ async function fetchWithRetry(url: string, init?: RequestInit): Promise<Response
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-async function checkHomePage(base: string): Promise<void> {
+async function checkPage(name: string, url: string): Promise<void> {
   try {
     const started = Date.now();
-    const response = await fetchWithRetry(base);
+    const response = await fetchWithRetry(url);
     const ms = Date.now() - started;
-    record("page", response.ok, `HTTP ${response.status} in ${ms}ms`);
+    record(name, response.ok, `HTTP ${response.status} in ${ms}ms`);
   } catch (error) {
-    record("page", false, `unreachable after ${ATTEMPTS} attempts: ${(error as Error).message}`);
+    record(name, false, `unreachable after ${ATTEMPTS} attempts: ${(error as Error).message}`);
   }
 }
 
@@ -229,7 +229,8 @@ async function main(): Promise<void> {
   const base = TARGETS[requested];
   process.stdout.write(`오늘비 service health — ${requested} (${base})\n\n`);
 
-  await checkHomePage(base);
+  await checkPage("page", base);
+  await checkPage("grades page", `${base}/grades`);
   await checkForecast(base);
   await checkLocationSearch(base);
   await checkPirateWeatherQuota();
