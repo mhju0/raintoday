@@ -342,9 +342,10 @@ async function readEvidenceFromStore(
 }
 
 /**
- * One station's grades from a store. Any read fault, a missing table privilege
- * (SQLSTATE 42501) included, makes the grades `unavailable`; it is never turned into
- * dry days or an empty record.
+ * One station's grades from a store. A fault on the daily records, a missing table
+ * privilege (SQLSTATE 42501) included, makes the grades `unavailable`; a fault on the
+ * hourly records only leaves `hourly` null, so the daily table and the badge still show.
+ * Neither is ever turned into dry days or an empty record.
  */
 export async function readGradesFromStore(
   store: PerformanceStore,
@@ -355,11 +356,19 @@ export async function readGradesFromStore(
     const { start, end } = gradeWindow(now);
     const [daily, hourly] = await Promise.all([
       store.loadDailyGradingWindow(station.id, start, end),
-      store.loadHourlyGradingWindow(station.id, start, end),
+      store.loadHourlyGradingWindow(station.id, start, end).catch(() => null),
     ]);
     return buildGradesView({ station, now, daily, hourly, nameOf: (id) => providerDisplayName(id, id) });
   } catch {
     return unavailableGrades(station.name);
+  }
+}
+
+class UncachedGrades extends Error {
+  readonly view: GradesView;
+  constructor(view: GradesView) {
+    super("grades-partial");
+    this.view = view;
   }
 }
 
@@ -368,13 +377,20 @@ async function readDatabaseGrades(station: { id: string; name: string }, now: Da
   const store = performanceStore();
   if (!store) return unavailableGrades(station.name);
   const { end } = gradeWindow(now);
-  // A fault is never cached as a verdict: `unavailable` is a fresh read away.
-  const { value } = await cachedFetch(`grades:${end}:${station.id}`, RECORD_EVIDENCE_TTL_MS, async () => {
-    const view = await readGradesFromStore(store, station, now);
-    if (view.status === "unavailable") throw new Error("grades-unavailable");
-    return view;
-  }, { staleIfError: false });
-  return value;
+  // A fault is never cached as a verdict: `unavailable`, or a view missing its hourly
+  // table, is a fresh read away.
+  try {
+    const { value } = await cachedFetch(`grades:${end}:${station.id}`, RECORD_EVIDENCE_TTL_MS, async () => {
+      const view = await readGradesFromStore(store, station, now);
+      if (view.status === "unavailable") throw new Error("grades-unavailable");
+      if (view.status === "ready" && view.hourly === null) throw new UncachedGrades(view);
+      return view;
+    }, { staleIfError: false });
+    return value;
+  } catch (error) {
+    if (error instanceof UncachedGrades) return error.view;
+    throw error;
+  }
 }
 
 async function readGrades(

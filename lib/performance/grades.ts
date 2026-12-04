@@ -277,8 +277,8 @@ export interface GradesInput {
   now: Date;
   /** Cohort-18 captures with their daily observation, for the window. */
   daily: readonly DailyGradingRow[];
-  /** Evening Captures with the station's hourly rain, for the window. */
-  hourly: readonly HourlyGradingPair[];
+  /** Evening Captures with the station's hourly rain, for the window; null when they could not be read. */
+  hourly: readonly HourlyGradingPair[] | null;
   /** Short display name of a provider; the id when omitted. */
   nameOf?: (id: string) => string;
 }
@@ -293,7 +293,7 @@ export function buildGradesView(input: GradesInput): GradesView {
   const nameOf = input.nameOf ?? ((id: string) => id);
   const { start, end } = gradeWindow(input.now);
   const daily = gradeTable("day", dailyUnits(input.daily, start, end), nameOf);
-  const hourly = gradeTable("block", blockUnits(input.hourly, start, end), nameOf);
+  const hourly = input.hourly === null ? null : gradeTable("block", blockUnits(input.hourly, start, end), nameOf);
   const top = daily.status === "ranked" ? daily.rows[0] : null;
   return {
     status: "ready",

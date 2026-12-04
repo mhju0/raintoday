@@ -95,6 +95,7 @@ export interface GradesView {
   windowDays: number;
   minimumMatchedDays: number;
   daily: GradeTable | null;
+  /** Null when `status` is `ready` means the hourly records could not be read: say so, never "still collecting". */
   hourly: GradeTable | null;
   /** The single daily leader under the gate; null on a tie, a failed gate or no station. */
   leader: { id: string; name: string } | null;

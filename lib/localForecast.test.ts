@@ -790,10 +790,16 @@ test("a read fault, a missing table privilege included, makes the grades unavail
     assert.equal(view.hourly, null);
     assert.deepEqual(view.recentDays, []);
   }
-  // Only the hourly read faulting is enough.
+});
+
+test("an hourly read fault keeps the daily table and leaves only the hourly one unread", async () => {
   const store = new InMemoryPerformanceStore();
   store.loadHourlyGradingWindow = async () => { throw Object.assign(new Error("denied"), { code: "42501" }); };
-  assert.equal((await readGradesFromStore(store, gradeStation, gradeNow)).status, "unavailable");
+  const view = await readGradesFromStore(store, gradeStation, gradeNow);
+  assert.equal(view.status, "ready");
+  assert.equal(view.daily?.status, "absent");
+  assert.equal(view.hourly, null, "an unread table is null, never an absent or collecting one");
+  assert.equal(view.recentDays.length, 7);
 });
 
 test("a readable store with nothing stored is ready and absent, not unavailable", async () => {
