@@ -160,8 +160,8 @@ test("100% fits the forecast summary at 320px with 250% text", async ({ page }) 
   expect(await overflow()).toBe(0);
 
   const today = page.getByRole("button", { name: "오늘 15%" });
-  for (const family of ['"Times New Roman", serif', "monospace"]) {
-    await page.addStyleTag({ content: `.big { font-family: ${family} }` });
+  for (const style of ['font-family: "Times New Roman", serif', "font-family: monospace; letter-spacing: .04em"]) {
+    await page.addStyleTag({ content: `.big { ${style} }` });
     await today.click();
     expect(await overflow()).toBe(0);
     await tomorrow.click();
