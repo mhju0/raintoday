@@ -152,7 +152,7 @@ function Gauge({ blocks, now, open, onToggle }: {
             <span className="tank" aria-hidden="true">
               <i className="wl" style={{ height: `${p ?? 0}%` }}>{open === key && <b className="rg" />}</i>
             </span>
-            <span className="gt" aria-hidden="true">{block.startHour}시<span className="ge">~{end}시</span></span>
+            <span className="gt" aria-hidden="true">{block.startHour}–{end}시</span>
             <span className="gm" aria-hidden="true">{mmText(block.amountMm)}</span>
           </button>
         );

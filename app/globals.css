@@ -125,8 +125,10 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 .tank{position:relative;width:min(72%,4rem);height:var(--th,7.25rem);margin-top:.15rem;border-radius:.6rem .6rem .35rem .35rem;background:var(--accent-soft);overflow:hidden}
 .tank::after{content:"";position:absolute;left:0;right:0;bottom:60%;border-top:1px dashed color-mix(in srgb,var(--ink) 50%,transparent);z-index:2}
 .wl{position:absolute;left:0;right:0;bottom:0;background:var(--accent);box-shadow:inset 0 2px 0 rgba(255,255,255,.6);border-radius:.45rem .45rem 0 0;min-height:3px}
-.gt{display:grid;margin-top:.25rem;font-size:.82rem;font-weight:800;line-height:1.2;color:var(--ink);white-space:nowrap}
-.ge{font-size:.7rem;font-weight:600;color:var(--ink2)}
+/* One line, "3–6시". Eight columns on a 384–480px phone leave ~41px a block, so the label tightens there. */
+.gt{margin-top:.25rem;font-size:.82rem;font-weight:800;line-height:1.2;color:var(--ink);white-space:nowrap}
+@media(max-width:29.9rem){.gt{font-size:.72rem;letter-spacing:-.035em}}
+@media(max-width:23.9rem){.gt{font-size:.85rem;letter-spacing:0}}
 .nt.nd{background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink2)}
 .gm{font-size:.75rem;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
 .gc.past .tank{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
@@ -138,7 +140,7 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 @keyframes ring{from{transform:scale(.3);opacity:1}to{transform:scale(1.35);opacity:0}}
 .gleg{margin-top:.6rem;font-size:.88rem;color:var(--ink2)}
 .hint{margin-top:.6rem;font-size:.9rem;color:var(--ink2)}
-@media(min-width:56rem){.gp{font-size:2.1rem}.gt{font-size:.95rem}.ge{font-size:.8rem}.gm{font-size:.85rem}.tank{--th:9.5rem;width:min(60%,4.5rem)}}
+@media(min-width:56rem){.gp{font-size:2.1rem}.gt{font-size:.95rem}.gm{font-size:.85rem}.tank{--th:9.5rem;width:min(60%,4.5rem)}}
 
 /* comparison */
 .cmp{margin-top:.75rem;padding:1.1rem clamp(1rem,3vw,1.5rem);border-radius:1.25rem;background:var(--card);border:1px solid var(--line)}
