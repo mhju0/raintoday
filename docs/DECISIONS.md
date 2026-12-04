@@ -1824,3 +1824,11 @@ were empty because services no longer forecast hours that have passed.
 - 내일 and the hero answer still use the fixed calendar blocks; only the row changed. When
   tomorrow's blocks are missing the row is shorter rather than padded.
 
+## 2026-12-05 — Block ranges on one line (3.0.6)
+
+**Decision.** The owner chose one-line ranges, 3–6시, over 3.0.5's 3시 above a smaller ~6시,
+and over numbers without 시, a ruler and 03–06 (compared on the live page). 시 is written
+once per block. On phones that fit eight columns (384–480px) the label is .72rem with
+slightly tighter tracking, which leaves about 2–3px between neighbouring labels at 384px;
+narrower phones use the two-row layout and a larger label.
+
