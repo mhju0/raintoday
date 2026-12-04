@@ -1,8 +1,16 @@
+import type { AnswerDayBlocks, GradesView } from "./answerView.ts";
+import { buildAnswerBlocks } from "./forecast/answerBlocks.ts";
 import { buildHourlyComparison, type HourlyComparison } from "./forecast/hourlyComparison.ts";
 import { isFreshProvider } from "./providers/read.ts";
 import { selectComparedForecasts } from "./providers/selection.ts";
 import { cachedFetch } from "./cache.ts";
 import type { ForecastLocation } from "./location.ts";
+import {
+  buildGradesView,
+  gradeWindow,
+  noStationGrades,
+  unavailableGrades,
+} from "./performance/grades.ts";
 import { blendPrecipitation } from "./performance/influence.ts";
 import {
   buildRecentPerformanceProfile,
@@ -16,6 +24,7 @@ import type {
   RecentPerformanceProfile,
   PrecipProviderId,
 } from "./performance/types.ts";
+import { providerDisplayName } from "./localForecastView.ts";
 import { forecastProviders } from "./providers/registry.ts";
 import type { HourlyForecast, ProviderSnapshot, WeatherCondition } from "./types.ts";
 
@@ -94,6 +103,16 @@ export interface LocalForecastResponse {
    */
   hourly: { entries: HourlyForecast[]; sourceName: string } | null;
   hourlyComparison: HourlyComparison;
+  /**
+   * Today's and tomorrow's eight fixed 3-hour blocks, each with the mean chance and
+   * amount of the services that covered it. Built through the grading rules.
+   */
+  blocks: AnswerDayBlocks[];
+  /**
+   * The station's 성적표. Any fault reading the records is `unavailable`; the
+   * forecast itself is unaffected.
+   */
+  grades: GradesView;
   recommendation: {
     precipitationProbability: number | null;
     precipitationAmountMm: number | null;
@@ -123,6 +142,8 @@ export interface LocalForecastResponse {
 
 interface LocalForecastDependencies {
   now?: Date;
+  /** Reads the station's grades; defaults to the performance database. */
+  readGrades?: (station: { id: string; name: string }, now: Date) => Promise<GradesView>;
   readForecasts?: (location: ForecastLocation) => Promise<ProviderSnapshot[]>;
   readEvidence?: (
     location: ForecastLocation,
@@ -320,6 +341,74 @@ async function readEvidenceFromStore(
   }
 }
 
+/**
+ * One station's grades from a store. A fault on the daily records, a missing table
+ * privilege (SQLSTATE 42501) included, makes the grades `unavailable`; a fault on the
+ * hourly records only leaves `hourly` null, so the daily table and the badge still show.
+ * Neither is ever turned into dry days or an empty record.
+ */
+export async function readGradesFromStore(
+  store: PerformanceStore,
+  station: { id: string; name: string },
+  now: Date,
+): Promise<GradesView> {
+  try {
+    const { start, end } = gradeWindow(now);
+    const [daily, hourly] = await Promise.all([
+      store.loadDailyGradingWindow(station.id, start, end),
+      store.loadHourlyGradingWindow(station.id, start, end).catch(() => null),
+    ]);
+    return buildGradesView({ station, now, daily, hourly, nameOf: (id) => providerDisplayName(id, id) });
+  } catch {
+    return unavailableGrades(station.name);
+  }
+}
+
+class UncachedGrades extends Error {
+  readonly view: GradesView;
+  constructor(view: GradesView) {
+    super("grades-partial");
+    this.view = view;
+  }
+}
+
+/** Grades are station history, so they share the record pages' ten-minute cache. */
+async function readDatabaseGrades(station: { id: string; name: string }, now: Date): Promise<GradesView> {
+  const store = performanceStore();
+  if (!store) return unavailableGrades(station.name);
+  const { end } = gradeWindow(now);
+  // A fault is never cached as a verdict: `unavailable`, or a view missing its hourly
+  // table, is a fresh read away.
+  try {
+    const { value } = await cachedFetch(`grades:${end}:${station.id}`, RECORD_EVIDENCE_TTL_MS, async () => {
+      const view = await readGradesFromStore(store, station, now);
+      if (view.status === "unavailable") throw new Error("grades-unavailable");
+      if (view.status === "ready" && view.hourly === null) throw new UncachedGrades(view);
+      return view;
+    }, { staleIfError: false });
+    return value;
+  } catch (error) {
+    if (error instanceof UncachedGrades) return error.view;
+    throw error;
+  }
+}
+
+async function readGrades(
+  performance: LocalForecastEvidence,
+  now: Date,
+  read: LocalForecastDependencies["readGrades"],
+): Promise<GradesView> {
+  if (!performance.station) {
+    return performance.reason === "no-eligible-station" ? noStationGrades() : unavailableGrades();
+  }
+  if (!read) return unavailableGrades(performance.station.name);
+  try {
+    return await read(performance.station, now);
+  } catch {
+    return unavailableGrades(performance.station.name);
+  }
+}
+
 /** Build the user-facing exact-location forecast with nearby-station evidence. */
 export async function readLocalForecast(
   input: { location: ForecastLocation; elevationM: number | null },
@@ -334,7 +423,13 @@ export async function readLocalForecast(
     cohort,
     now,
   );
-  const [snapshots, performance] = await Promise.all([snapshotsPromise, performancePromise]);
+  // Grades wait only for the station the evidence read found, and run beside the
+  // provider reads. They never reject, so a fault cannot take the forecast with it.
+  // A caller that injects its own evidence is isolated from the database, so it gets
+  // no database grades unless it injects those too.
+  const gradesReader = dependencies.readGrades ?? (dependencies.readEvidence ? undefined : readDatabaseGrades);
+  const gradesPromise = performancePromise.then((evidence) => readGrades(evidence, now, gradesReader));
+  const [snapshots, performance, grades] = await Promise.all([snapshotsPromise, performancePromise, gradesPromise]);
   const targetDate = nextCalendarDate(now);
   const { rows: providerRows, forecasts } = selectComparedForecasts(snapshots, targetDate);
   // Learned influence is evidence for one cohort's next day, so only the target
@@ -385,6 +480,8 @@ export async function readLocalForecast(
       ? { entries: hourlySource.hourly.slice(0, RIBBON_HOURS), sourceName: hourlySource.status.name }
       : null,
     hourlyComparison: buildHourlyComparison(snapshots, now),
+    blocks: buildAnswerBlocks(snapshots, now),
+    grades,
     recommendation: {
       precipitationProbability: recommendation.precipitationProbability,
       precipitationAmountMm: recommendation.precipitationAmountMm,

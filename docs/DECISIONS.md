@@ -1699,3 +1699,68 @@ fewer days, which the per-day provider counts show. No adapter horizon changed.
 **Open.** The 4-matched-day minimum is this release's rule, not a measured
 threshold; revisit it with the owner if the disclosure names no leader on most
 days at stations with frequent capture faults.
+
+## 2026-12-04 — One grade for days and 3-hour blocks, and the gate for naming a best service
+
+**Decision.** The owner approved grading hourly forecasts, rule (b) below and a
+Brier-based score; the window, the gate and the two detail numbers were chosen by the
+lead under the owner's delegation. Hourly forecasts are graded, and the grades that 3.0.0
+shows (ADR 0012) follow one rule for both days and 3-hour blocks.
+
+**What is graded.**
+- *Days:* the existing next-day probability captures (cohort 18) against the station's
+  observed daily rain, wet at `RAIN_THRESHOLD_MM` (0.1 mm). Unchanged.
+- *Blocks:* Evening Captures (the evening before the target date) against hourly ASOS
+  rain, in the fixed KST blocks 00–03 … 21–24. A provider's block chance is its highest
+  hourly chance inside the block; the block is wet when the station's three hours sum to
+  at least `WET_BLOCK_MM` (0.1 mm). Open-Meteo, KMA, WeatherAPI and Visual Crossing stamp
+  the hour **ending** at `HH:00`; Pirate Weather stamps the hour starting. WeatherAPI and
+  Visual Crossing were undocumented (2026-10-28); both fit hour-ending better on
+  2026-10-19 → 2026-12-02 data (WeatherAPI Brier 0.0601 vs 0.0627, Visual Crossing
+  0.0592 vs 0.0665), so hour-ending is now their rule. Pirate Weather has no stored
+  hourly capture and gets no block grade.
+- *Unknown hours (owner's rule b).* ASOS stores a missing reading as qcFlag 9 with 0 mm. A
+  dry block that holds at least one flag-9 hour **and** sits next to a wet block on the
+  same date (block index ±1, 0–7) is excluded from grading, because the blank may hide
+  the rain spell's edge. Every other flag-9 hour counts as 0 mm. This rule applies to
+  blocks only; daily grading is unchanged. On the data below it excludes 946 of 21,072
+  dry blocks (24,328 blocks at 3,041 station-days).
+
+**The score.** For one provider over a set of graded units (days or blocks):
+`score = round(100 × (1 − Brier / (w × (1 − w))))`, clamped to 0–100, where `w` is the
+share of wet units in the same set. 0 means no better than always saying the usual
+chance of rain; 100 means perfect. It is undefined, and not shown, when the set has no
+wet or no dry unit. Beside it, two plain numbers at the 35% line (the 작은 우산 level):
+**비 온 때 미리 알려준 비율** (wet units with a chance ≥ 35%) and **괜히 우산 챙기게 한
+비율** (dry units with a chance ≥ 35%). Overall accuracy is not shown: with about 86% of
+blocks dry, saying "dry" every time scores 86%, and KMA's 93.6% would sit beside the
+lowest score.
+
+Block grades on 2026-10-19 → 2026-12-02, rule b (23,382 blocks, 13.9% wet):
+
+| | Brier | score | 미리 알려줌 | 괜히 우산 |
+|---|---|---|---|---|
+| Open-Meteo | 0.0421 | 65 | 83% | 5% |
+| Visual Crossing | 0.0592 | 51 | 85% | 9% |
+| WeatherAPI | 0.0601 | 48 | 79% | 5% |
+| KMA | 0.0712 | 41 | 73% | 3% |
+| equal blend of the four (20,472 blocks all four graded, 13.4% wet) | 0.0433 | 63 | 88% | 5% |
+
+**Window and gate (one for the badge and the 성적표).** The last 30 completed target
+dates at the matched Observation Station. Providers are compared only on units every
+ranked provider forecast; the ranked set is chosen as in 2026-12-02 (most providers, then
+most shared days, then registry order). A ranking is shown when the matched set covers
+at least **16 days** (a majority of the window, the 2026-12-02 principle), holds at
+least one dry unit, and holds at least **3 rainy days** (a day with a wet unit: for
+blocks, a day with a wet block). The owner approved the rainy-day minimum on 2026-12-04
+so that a long dry spell cannot name a leader on one or two showers; on the 2026-12-03
+window every ranked station already had at least 3 (median 8), so no ranking changed. Ties compare the printed integer scores. The forecast
+page's "lately most accurate here" badge names the single daily leader under that gate,
+and nobody on a tie or a failed gate. This replaces the 7-day, 4-day rule of 2026-12-02
+for 3.0.0's display; the 2.x page keeps its rule until 3.0.0 ships.
+
+**The served hourly answer.** Each block's 오늘비 chance is the plain mean of the
+available providers' block chances, aligned as above. On the data above it scores 63
+against Open-Meteo's 65 and catches more rain blocks (88% vs 83%). The learned hourly
+weights still wait for the switch rule of 2026-10-28; this decision adds no threshold
+to it. Grades are display evidence and never enter `effectiveWeights`.

@@ -18,12 +18,16 @@ import type {
 export type HourStamp = "ending" | "starting";
 
 /**
- * Stamp conventions the providers document. WeatherAPI and Visual Crossing say
- * nothing, so a report scores them under both conventions (DECISIONS 2026-10-28).
+ * The stamp convention each provider is read under. WeatherAPI and Visual Crossing
+ * document none; both fit hour-ending better on 2026-10-19 to 2026-12-02 data
+ * (Brier 0.0601 against 0.0627 and 0.0592 against 0.0665), so hour-ending is their
+ * rule (DECISIONS 2026-12-04). Grading and serving read every provider through this.
  */
 export const DOCUMENTED_HOUR_STAMPS: Partial<Record<PrecipProviderId, HourStamp>> = {
   "open-meteo": "ending",
   kma: "ending",
+  "weather-api": "ending",
+  "visual-crossing": "ending",
   "pirate-weather": "starting",
 };
 
@@ -97,6 +101,135 @@ export function observedHourIndex(time: string, targetDate: string, stamp: HourS
   if (stamp === "starting") return kst.date === targetDate ? kst.hour : null;
   if (kst.date === targetDate) return kst.hour === 0 ? null : kst.hour - 1;
   return kst.date === nextDate(targetDate) && kst.hour === 0 ? 23 : null;
+}
+
+/**
+ * The providers the hourly answer blends and grades. Pirate Weather is left out: the
+ * Evening Slot never reads it (its free quota covers the two cohorts only), so there
+ * is no stored hourly series to grade it on and none is served.
+ */
+export const HOURLY_BLEND_PROVIDER_IDS = [
+  "open-meteo",
+  "kma",
+  "weather-api",
+  "visual-crossing",
+] as const satisfies readonly PrecipProviderId[];
+
+/** The hour convention a provider's stamps follow; hour-ending when none is recorded. */
+export function hourStampOf(provider: PrecipProviderId): HourStamp {
+  return DOCUMENTED_HOUR_STAMPS[provider] ?? "ending";
+}
+
+/** One provider hour as stamped: what a capture stores and what serving reads. */
+export interface StampedHour {
+  time: string;
+  probability: number | null;
+}
+
+/** Provider hours keyed by the observation hour (0 to 23 of `targetDate`) their stamp covers. */
+export function hoursByIndex<T extends StampedHour>(
+  hours: readonly T[],
+  targetDate: string,
+  stamp: HourStamp,
+): Map<number, T> {
+  const byIndex = new Map<number, T>();
+  for (const hour of hours) {
+    const index = observedHourIndex(hour.time, targetDate, stamp);
+    if (index !== null) byIndex.set(index, hour);
+  }
+  return byIndex;
+}
+
+function validChance(value: number | null | undefined): value is number {
+  return value !== null && value !== undefined && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+/**
+ * A provider's chance for the block starting at hour `start`: the highest hourly
+ * chance of its three hours, or null when any of them has none. The one rule both
+ * grading and serving use, so a served block and a graded block are the same block.
+ *
+ * `allowPartial` keeps the highest chance among the hours that exist. Serving sets it
+ * for the block holding the present only, because every provider's series starts at
+ * "now" and the block's elapsed hours are gone; grading never does.
+ */
+export function blockChance(
+  byIndex: ReadonlyMap<number, StampedHour>,
+  start: number,
+  allowPartial = false,
+): number | null {
+  const chances: number[] = [];
+  for (let index = start; index < start + BLOCK_HOURS; index += 1) {
+    const chance = byIndex.get(index)?.probability;
+    if (validChance(chance)) chances.push(chance);
+    else if (!allowPartial) return null;
+  }
+  return chances.length > 0 ? Math.max(...chances) : null;
+}
+
+/** All eight block chances of `targetDate` for one provider's hours, null where it has none. */
+export function providerBlockChances(
+  hours: readonly StampedHour[],
+  targetDate: string,
+  stamp: HourStamp,
+): (number | null)[] {
+  const byIndex = hoursByIndex(hours, targetDate, stamp);
+  return BLOCK_STARTS.map((start) => blockChance(byIndex, start));
+}
+
+/**
+ * The block's rain as a number: the sum of its three hours, or null unless all three
+ * state an exact amount. A band (KMA) is never turned into a number.
+ */
+export function blockAmount(
+  byIndex: ReadonlyMap<number, { amountMm: number | null }>,
+  start: number,
+): number | null {
+  let total = 0;
+  for (let index = start; index < start + BLOCK_HOURS; index += 1) {
+    const mm = byIndex.get(index)?.amountMm;
+    if (mm === null || mm === undefined || !Number.isFinite(mm) || mm < 0) return null;
+    total += mm;
+  }
+  return total;
+}
+
+/** One fixed block of the station's observed day, as grading reads it. */
+export interface ObservedBlock {
+  start: number;
+  /** Rain over the three hours, mm; a blank hour counts as 0. */
+  observedMm: number;
+  wet: boolean;
+  /**
+   * Left out of grading (owner's rule b, DECISIONS 2026-12-04): dry, holding an hour
+   * ASOS flagged unknown (qcFlag 9, stored as 0 mm), and next to a wet block of the
+   * same date, so the blank may hide the edge of the rain spell.
+   */
+  excluded: boolean;
+  /** An hour of the block has no stored row at all. Reported, never acted on. */
+  missingHourRow: boolean;
+}
+
+/** The eight blocks of one station-day. Wetness comes from the station alone. */
+export function observedBlocks(observation: HourlyPrecipObservation): ObservedBlock[] {
+  const blocks = BLOCK_STARTS.map((start) => {
+    let observedMm = 0;
+    let unknownHour = false;
+    let missingHourRow = false;
+    for (let index = start; index < start + BLOCK_HOURS; index += 1) {
+      const hour = observation.hours[index] ?? null;
+      if (hour === null) missingHourRow = true;
+      const mm = hour?.mm;
+      if (mm !== null && mm !== undefined && Number.isFinite(mm)) observedMm += mm;
+      if (hour !== null && String(hour.qcFlag) === "9") unknownHour = true;
+    }
+    return { start, observedMm, wet: observedMm >= WET_BLOCK_MM, unknownHour, missingHourRow };
+  });
+  return blocks.map(({ unknownHour, ...block }, index) => ({
+    ...block,
+    excluded: !block.wet && unknownHour &&
+      ((index > 0 && blocks[index - 1].wet) || (index < blocks.length - 1 && blocks[index + 1].wet)),
+  }));
 }
 
 /**

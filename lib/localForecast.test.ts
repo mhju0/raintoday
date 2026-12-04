@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createForecastLocation } from "./location.ts";
 import {
+  readGradesFromStore,
   readLocalForecast,
   readPerformanceEvidenceFromStore,
   readRecordEvidence,
 } from "./localForecast.ts";
 import { captureStationForecast } from "./performance/capture.ts";
 import { InMemoryPerformanceStore } from "./performance/store.ts";
+import type { PerformanceStore } from "./performance/store.ts";
 import type { RecentPerformanceProfile } from "./performance/types.ts";
 import type { ProviderSnapshot } from "./types.ts";
 
@@ -764,4 +766,96 @@ test("stale snapshots cannot supply current, legacy hourly or daily forecasts", 
   assert.equal(staleOnly.recommendation.precipitationProbability, null);
   assert.equal(staleOnly.today, null);
   assert.deepEqual(staleOnly.outlook, []);
+});
+
+// ---- Grades and served blocks ----
+
+const gradeStation = { id: "108", name: "서울" };
+const gradeNow = new Date("2026-12-04T10:00:00+09:00");
+
+function failingStore(error: unknown): PerformanceStore {
+  const fail = async () => { throw error; };
+  return Object.assign(new InMemoryPerformanceStore(), {
+    loadDailyGradingWindow: fail,
+    loadHourlyGradingWindow: fail,
+  });
+}
+
+test("a read fault, a missing table privilege included, makes the grades unavailable and never an empty record", async () => {
+  for (const code of ["42501", "42P01", "ECONNREFUSED"]) {
+    const view = await readGradesFromStore(failingStore(Object.assign(new Error("permission denied"), { code })), gradeStation, gradeNow);
+    assert.equal(view.status, "unavailable", code);
+    assert.equal(view.stationName, "서울");
+    assert.equal(view.daily, null);
+    assert.equal(view.hourly, null);
+    assert.deepEqual(view.recentDays, []);
+  }
+});
+
+test("an hourly read fault keeps the daily table and leaves only the hourly one unread", async () => {
+  const store = new InMemoryPerformanceStore();
+  store.loadHourlyGradingWindow = async () => { throw Object.assign(new Error("denied"), { code: "42501" }); };
+  const view = await readGradesFromStore(store, gradeStation, gradeNow);
+  assert.equal(view.status, "ready");
+  assert.equal(view.daily?.status, "absent");
+  assert.equal(view.hourly, null, "an unread table is null, never an absent or collecting one");
+  assert.equal(view.recentDays.length, 7);
+});
+
+test("a readable store with nothing stored is ready and absent, not unavailable", async () => {
+  const view = await readGradesFromStore(new InMemoryPerformanceStore(), gradeStation, gradeNow);
+  assert.equal(view.status, "ready");
+  assert.equal(view.daily?.status, "absent");
+  assert.equal(view.hourly?.status, "absent");
+  assert.equal(view.recentDays.length, 7);
+  assert.ok(view.recentDays.every((day) => day.probability === null && day.wet === null));
+});
+
+test("the store windows return one station's cohort-18 captures with or without an observation", async () => {
+  const store = new InMemoryPerformanceStore();
+  const capture = (stationId: string, targetDate: string, cohort: "06" | "18") => ({
+    stationId, targetDate, cohort, capturedAt: `${targetDate}T00:00:00+09:00`,
+    providers: [], frozenBlend: { adaptiveProbability: 40, equalProbability: 40, influence: {} },
+  });
+  await store.saveCapture(capture("108", "2026-12-02", "18"));
+  await store.saveCapture(capture("108", "2026-12-03", "18"));
+  await store.saveCapture(capture("108", "2026-12-03", "06"));
+  await store.saveCapture(capture("159", "2026-12-03", "18"));
+  await store.saveObservation({ stationId: "108", date: "2026-12-02", observedMm: 1, observedAt: "2026-12-03T00:00:00+09:00", source: "kma-asos" });
+  const rows = await store.loadDailyGradingWindow("108", "2026-12-02", "2026-12-03");
+  assert.deepEqual(rows.map((row) => [row.capture.targetDate, row.observation?.observedMm ?? null]), [
+    ["2026-12-02", 1], ["2026-12-03", null],
+  ]);
+  assert.equal((await store.loadDailyGradingWindow("108", "2026-12-03", "2026-12-03")).length, 1);
+});
+
+test("the forecast serves normally when its grades cannot be read, and carries eight blocks for both days", async () => {
+  const location = createForecastLocation({ name: "서울", latitude: 37.57, longitude: 126.98 });
+  const response = await readLocalForecast({ location, elevationM: null }, {
+    now: new Date("2026-08-13T18:20:00+09:00"),
+    readForecasts: async () => [snapshot("open-meteo", 80, 5), snapshot("kma", 50, null)],
+    readEvidence: async () => ({
+      status: "active", reason: "eligible-station",
+      station: { id: "108", name: "서울", distanceKm: 3 }, profile,
+    }),
+    readGrades: async () => { throw Object.assign(new Error("permission denied"), { code: "42501" }); },
+  });
+  assert.equal(response.recommendation.precipitationProbability, 68);
+  assert.equal(response.performance.status, "active");
+  assert.equal(response.grades.status, "unavailable");
+  assert.equal(response.grades.stationName, "서울");
+  assert.deepEqual(response.blocks.map((day) => day.blocks.length), [8, 8]);
+  assert.deepEqual(response.blocks.map((day) => day.date), ["2026-08-13", "2026-08-14"]);
+});
+
+test("without a station the grades say so, and a database that cannot be read says unavailable", async () => {
+  const location = createForecastLocation({ name: "제주", latitude: 33.5, longitude: 126.5 });
+  const run = (reason: "no-eligible-station" | "database-unavailable") =>
+    readLocalForecast({ location, elevationM: null }, {
+      now: new Date("2026-08-13T18:20:00+09:00"),
+      readForecasts: async () => [snapshot("open-meteo", 80, 5)],
+      readEvidence: async () => ({ status: "unavailable", reason, station: null, profile: null }),
+    });
+  assert.equal((await run("no-eligible-station")).grades.status, "no-station");
+  assert.equal((await run("database-unavailable")).grades.status, "unavailable");
 });

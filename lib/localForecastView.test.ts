@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { noStationGrades } from "./performance/grades.ts";
 import type { LocalForecastEvidence, LocalForecastResponse } from "./localForecast.ts";
 import { toLocalForecastView } from "./localForecastView.ts";
 import type {
@@ -80,6 +81,8 @@ function response(overrides: Partial<LocalForecastResponse> = {}): LocalForecast
     current: null,
     hourly: null,
     hourlyComparison: { dates: ["2026-08-14", "2026-08-15"], asOf: Date.parse("2026-08-14T00:00:00Z"), sources: [] },
+    blocks: [],
+    grades: noStationGrades(),
     today: null,
     recommendation: {
       precipitationProbability: 68,

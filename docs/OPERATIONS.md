@@ -225,9 +225,11 @@ incident-response procedure take precedence.
 ## Credentials and request limits
 
 Vercel production and preview use `raintoday_web`, a SELECT-only PostgreSQL role with
-access to the four performance tables. It has no grant on
-`performance_morning_captures`, `performance_evening_captures` or `performance_hourly_observations`, which nothing served
-reads yet; grant SELECT when the scoring record starts reading them. The serving adapter also requests read-only
+access to the performance tables the site reads: the original four, plus
+`performance_evening_captures` and `performance_hourly_observations` (granted 2026-12-04
+with the owner's approval, for the 3-hour 성적표). It has no grant on
+`performance_morning_captures`, which nothing served reads yet; grant SELECT when
+something does. The serving adapter also requests read-only
 sessions, a 15-second statement timeout and a 10-second idle transaction timeout.
 GitHub Actions retains the separate collector credential. Only scheduled collection needs
 `KMA_APIHUB_KEY` and `KMA_OBSERVATION_API_KEY`; they do not belong in Vercel.

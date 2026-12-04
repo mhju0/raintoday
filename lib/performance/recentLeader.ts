@@ -1,4 +1,5 @@
 import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
+import { chooseRankedSet } from "./rankedSet.ts";
 import type { ForecastCapture, PrecipObservation, PrecipProviderId } from "./types.ts";
 
 /**
@@ -71,15 +72,6 @@ function shiftDate(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** Compare two same-size provider sets by registry position, first difference wins. */
-function earlierInRegistry(a: readonly PrecipProviderId[], b: readonly PrecipProviderId[]): boolean {
-  const order = (provider: PrecipProviderId) => (COMPARED_PROVIDER_IDS as readonly PrecipProviderId[]).indexOf(provider);
-  for (let index = 0; index < a.length; index++) {
-    if (order(a[index]) !== order(b[index])) return order(a[index]) < order(b[index]);
-  }
-  return false;
-}
-
 function validProbability(value: number | null): value is number {
   return value !== null && Number.isFinite(value) && value >= 0 && value <= 100;
 }
@@ -144,30 +136,11 @@ export function recentProbabilityLeader(input: {
   const days = Array.from(byDate.values()).sort((a, b) => a.targetDate.localeCompare(b.targetDate));
   const daysOf = (provider: PrecipProviderId) => days.filter((day) => day.probabilities.has(provider));
 
-  // Choose the ranked set among every subset of two or more compared providers
-  // that share enough days: the most providers, then the most shared days, then
-  // registry order. Exhaustive on purpose (at most 2^5 subsets): a greedy drop
-  // of the sparsest provider cannot tell equally covered providers apart, and
-  // can discard a pair that shares enough days while keeping one that does not.
-  // A provider is never left out for scoring badly; scores are not consulted.
+  // The ranked set is chosen by `chooseRankedSet`; scores are never consulted.
   const shared = (providers: readonly PrecipProviderId[]) =>
     days.filter((day) => providers.every((provider) => day.probabilities.has(provider)));
   const candidates = COMPARED_PROVIDER_IDS.filter((provider) => daysOf(provider).length >= minimumMatchedDays);
-  let ranked: PrecipProviderId[] = [];
-  let rankedDays = 0;
-  for (let mask = 1; mask < 1 << candidates.length; mask++) {
-    const subset = candidates.filter((_, index) => mask & (1 << index));
-    if (subset.length < 2) continue;
-    const count = shared(subset).length;
-    if (count < minimumMatchedDays) continue;
-    const better = subset.length > ranked.length ||
-      (subset.length === ranked.length && count > rankedDays) ||
-      (subset.length === ranked.length && count === rankedDays && earlierInRegistry(subset, ranked));
-    if (better) {
-      ranked = subset;
-      rankedDays = count;
-    }
-  }
+  const { providers: ranked } = chooseRankedSet(candidates, (subset) => shared(subset).length, minimumMatchedDays);
   const matched = ranked.length >= 2 ? shared(ranked) : [];
   const ranking = matched.length >= minimumMatchedDays;
   const rankedSet = new Set(ranking ? ranked : []);

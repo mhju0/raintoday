@@ -1,3 +1,4 @@
+import type { AnswerDayBlocks, GradesView } from "./answerView.ts";
 import { buildForecastBlocks } from "./forecast/blocks.ts";
 import { readTimeline, type TimelineReading } from "./forecast/rainWindow.ts";
 import type { LocalForecastEvidence, LocalForecastResponse } from "./localForecast.ts";
@@ -211,6 +212,10 @@ export interface LocalForecastView {
   /** Time-of-day precipitation shape for the hero. Null when no provider publishes hourly. */
   timeline: LocalForecastTimelineView | null;
   hourlyComparison: LocalForecastResponse["hourlyComparison"];
+  /** Today's and tomorrow's eight fixed 3-hour blocks (lib/answerView.ts). */
+  blocks: AnswerDayBlocks[];
+  /** The station's 성적표. Null only for a response built before 2.9.0. */
+  grades: GradesView | null;
   influence: LocalForecastProviderInfluence[];
   evidence: LocalForecastEvidenceView;
   /** Up to seven published days from today. */
@@ -466,6 +471,8 @@ export function toLocalForecastView(response: LocalForecastResponse): LocalForec
     })(),
     timeline,
     hourlyComparison: response.hourlyComparison,
+    blocks: response.blocks ?? [],
+    grades: response.grades ?? null,
     influence: Object.entries(response.effectiveInfluence)
       .sort((a, b) => b[1] - a[1])
       .map(([id, influence]) => ({

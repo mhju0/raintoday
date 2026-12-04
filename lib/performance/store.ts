@@ -2,6 +2,7 @@ import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
 import type {
   CaptureCohort,
   CompletedComparison,
+  DailyGradingRow,
   EveningCapture,
   ForecastCapture,
   HourlyGradingPair,
@@ -72,6 +73,14 @@ export interface PerformanceStore {
     cohort: CaptureCohort,
     limit: number,
   ): Promise<CompletedComparison[]>;
+  /**
+   * One station's cohort-18 next-day captures with target dates from `from` to `to`
+   * (YYYY-MM-DD, inclusive), each with its observation or null. Read-only; feeds the
+   * grades, so a read fault must reach the caller rather than read as dry days.
+   */
+  loadDailyGradingWindow(stationId: string, from: string, to: string): Promise<DailyGradingRow[]>;
+  /** One station's Evening Captures with their hourly rain, target dates `from` to `to`, oldest first. */
+  loadHourlyGradingWindow(stationId: string, from: string, to: string): Promise<HourlyGradingPair[]>;
   /** Insert retrospective seed evidence. Returns the number newly stored. */
   saveSeedComparisons(comparisons: readonly SeedComparison[]): Promise<number>;
   /** Most recent seed evidence for one station, oldest first, bounded by `limit`. */
@@ -238,6 +247,22 @@ export class InMemoryPerformanceStore implements PerformanceStore {
     return Array.from(selected.values())
       .sort((a, b) => a.capture.targetDate.localeCompare(b.capture.targetDate))
       .map(clone);
+  }
+
+  async loadDailyGradingWindow(stationId: string, from: string, to: string): Promise<DailyGradingRow[]> {
+    return Array.from(this.#captures.values())
+      .filter((capture) =>
+        capture.stationId === stationId && capture.cohort === "18" && capture.targetDate >= from && capture.targetDate <= to)
+      .sort((a, b) => a.targetDate.localeCompare(b.targetDate))
+      .map((capture) => clone({
+        capture,
+        observation: this.#observations.get(`${stationId}:${capture.targetDate}`) ?? null,
+      }));
+  }
+
+  async loadHourlyGradingWindow(stationId: string, from: string, to: string): Promise<HourlyGradingPair[]> {
+    return (await this.loadHourlyGradingPairs("evening")).filter((pair) =>
+      pair.capture.stationId === stationId && pair.capture.targetDate >= from && pair.capture.targetDate <= to);
   }
 
   async saveSeedComparisons(comparisons: readonly SeedComparison[]): Promise<number> {

@@ -19,7 +19,7 @@ Execution: CLOUD-OK
 <!-- END:nextjs-agent-rules -->
 
 - Construct forecast locations through `createForecastLocation` in `lib/location.ts`: service-area validation precedes grid conversion and provider requests. Weather dates use `Asia/Seoul`. Keep user coordinates out of the performance database.
-- Serving and capture share `forecastProviders` and `WeatherProvider.read()` snapshots. Provider order selects the primary source and hourly ribbon; preserve it. The ribbon is one provider's series until the hourly blend ships; performance weighting applies only to tomorrow's blend, and to the hourly amount average once its switch rule in `docs/DECISIONS.md` 2026-10-28 holds.
+- Serving and capture share `forecastProviders` and `WeatherProvider.read()` snapshots. Provider order selects the primary source; preserve it. Each 3-hour block's served chance is the mean of the providers' block chances (`docs/DECISIONS.md` 2026-12-04); performance weighting applies only to tomorrow's blend, and to the hourly blend once its switch rule in `docs/DECISIONS.md` 2026-10-28 holds. Grades are display evidence and never enter the weights.
 - Forecast captures are immutable. Retrospective seed comparisons stay separate from prospective captures and benchmarks. Observation read failures must remain faults, never dry days or absent observations.
 - `lib/locationServiceAreaData.ts` and `lib/performance/stationCatalog.ts` are generated. Use `npm run service-area:generate -- <official-SGIS-shapefile>` and `npm run performance:catalog`; recheck island coverage after geometry regeneration. Keep the geometry server-side and raw SGIS files out of Git.
 - `PERFORMANCE_STORE_CONTRACT_URL` must point only to a disposable database: its tests **TRUNCATE tables**. Capture, seed, and observation scripts write evidence; they are not ordinary validation commands.
@@ -38,7 +38,7 @@ In the change's own PR, run `npm version <x.y.z> --no-git-tag-version` and commi
 ## antislop
 
 For UI work or visual audits, use the installed antislop core and relevant UI/copywriting skill from the current tool's skill catalog. If unavailable, apply the repository's visual direction, verify responsive and error states, and report the missing tool; a personal filesystem path is not a checkout requirement.
-Use `docs/adr/0009-chart-recorder-redesign.md` and `docs/adr/0010-open-at-the-answer-shelve-the-receipts.md` for the existing visual direction.
+Use `docs/adr/0012-one-answer-with-the-comparison-one-tap-behind.md` for the visual direction; it supersedes ADR 0009 and 0010.
 Before starting, ask whether antislop applies during implementation or as an after-work audit, unless the user has already selected a mode in the session. In after mode, report numbered findings and implement only the findings the user approves.
 Store durable audit findings and follow-ups in `docs/audits/ui/`; put temporary dumps and drafts in ignored `.scratch/`. This repository location supersedes a skill's default `anti-slop/` output path.
 <!-- antislop:end -->
