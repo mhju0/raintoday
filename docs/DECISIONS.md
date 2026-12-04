@@ -1702,7 +1702,9 @@ days at stations with frequent capture faults.
 
 ## 2026-12-04 — One grade for days and 3-hour blocks, and the gate for naming a best service
 
-**Decision (owner-approved).** Hourly forecasts are graded, and the grades that 3.0.0
+**Decision.** The owner approved grading hourly forecasts, rule (b) below and a
+Brier-based score; the window, the gate and the two detail numbers were chosen by the
+lead under the owner's delegation. Hourly forecasts are graded, and the grades that 3.0.0
 shows (ADR 0012) follow one rule for both days and 3-hour blocks.
 
 **What is graded.**
