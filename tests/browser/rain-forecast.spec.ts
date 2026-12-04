@@ -154,8 +154,14 @@ test("100% fits the forecast summary at 320px with 250% text", async ({ page }) 
   const answer = page.locator(".answer");
   const overflow = () => answer.evaluate((node) => node.scrollWidth - node.clientWidth);
   expect(await overflow()).toBe(0);
-  await page.getByRole("button", { name: "내일 100%" }).click();
+  const tomorrow = page.getByRole("button", { name: "내일 100%" });
+  await tomorrow.click();
   await expect(page.locator(".big:visible")).toHaveText("100%");
+  expect(await overflow()).toBe(0);
+
+  await page.addStyleTag({ content: '.big { font-family: "Times New Roman", serif }' });
+  expect(await overflow()).toBe(0);
+  await page.getByRole("button", { name: "오늘 15%" }).click();
   expect(await overflow()).toBe(0);
 });
 

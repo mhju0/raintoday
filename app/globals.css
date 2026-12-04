@@ -94,8 +94,8 @@ main{position:relative;z-index:2}
   .answer .big{align-self:center}
   .answer .say{grid-area:1/2}
 }
-/* Leave room for all three digits and the percent sign at large text sizes. */
-.big{font-size:min(clamp(6rem,24vw,12rem),70cqi);line-height:.85;color:var(--ink);display:flex;align-items:flex-start}
+/* Fit three digits plus the percent sign even with the wider fallback font. */
+.big{font-size:min(clamp(6rem,24vw,12rem),56cqi);line-height:.85;color:var(--ink);display:flex;align-items:flex-start}
 .big sup{font-family:var(--sans);font-style:normal;font-size:.22em;font-weight:700;margin:.28em 0 0 .08em;letter-spacing:0}
 .say{min-width:0;padding-bottom:.4rem}
 .say .lbl{font-size:.9rem;font-weight:700;color:var(--ink)}
