@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildGradesView,
   GRADE_MINIMUM_MATCHED_DAYS,
+  GRADE_MINIMUM_WET_DAYS,
   gradeScore,
   gradeTable,
   noStationGrades,
@@ -121,6 +122,26 @@ test("the gate opens at 16 matched days and not at 15", () => {
   ]);
 });
 
+test("a ranking needs three rainy days: two stay unranked, three rank", () => {
+  const withWetDays = (wetDays: number, blocksPerDay = 1) =>
+    Array.from({ length: 20 }, (_, index) => Array.from({ length: blocksPerDay }, (_, block): GradedUnit => {
+      const wet = index < wetDays && block === 0;
+      return { day: dateAt(index + 1), wet, chances: { "open-meteo": wet ? 80 : 10, kma: wet ? 60 : 30 } };
+    })).flat();
+  assert.equal(GRADE_MINIMUM_WET_DAYS, 3);
+  const two = gradeTable("day", withWetDays(2), nameOf);
+  assert.equal(two.status, "insufficient");
+  assert.equal(two.wetUnits, 2);
+  assert.ok(two.rows.every((row) => row.score === null && row.rank === null));
+  assert.equal(gradeTable("day", withWetDays(3), nameOf).status, "ranked");
+  // Blocks count rainy days, not wet blocks: four wet blocks on two days stay unranked.
+  const blocks = gradeTable("block", withWetDays(2, 8).map((row, index) =>
+    index === 1 || index === 9 ? { ...row, wet: true } : row), nameOf);
+  assert.equal(blocks.wetUnits, 4);
+  assert.equal(blocks.status, "insufficient");
+  assert.equal(gradeTable("block", withWetDays(3, 8), nameOf).status, "ranked");
+});
+
 test("a set with no wet unit or no dry unit is never ranked", () => {
   const providers: PrecipProviderId[] = ["open-meteo", "kma"];
   const dry = Array.from({ length: 20 }, (_, index): GradedUnit => ({
@@ -191,6 +212,7 @@ test("the leader is the daily table's single leader only; a tie or a failed gate
   assert.equal(view.asOf, "2026-12-03");
   assert.equal(view.windowDays, 30);
   assert.equal(view.minimumMatchedDays, 16);
+  assert.equal(view.minimumWetDays, 3);
   const tied = buildGradesView({ station, now, daily: dailyRows(20, (wet) => (wet ? 80 : 10), ["open-meteo", "kma"]), hourly: [], nameOf });
   assert.equal(tied.daily!.status, "tie");
   assert.equal(tied.leader, null);

@@ -61,7 +61,7 @@ export interface GradeTable {
   unit: "day" | "block";
   /**
    * `ranked`: one leader. `tie`: shared first place on the printed score.
-   * `insufficient`: some evidence, gate not met. `absent`: nothing graded.
+   * `insufficient`: some evidence, gate not met (too few days, too few rainy days, or no dry unit). `absent`: nothing graded.
    */
   status: "ranked" | "tie" | "insufficient" | "absent";
   /** Days the matched set covers. */
@@ -94,6 +94,8 @@ export interface GradesView {
   asOf: string | null;
   windowDays: number;
   minimumMatchedDays: number;
+  /** Rainy days the matched set needs before anyone is ranked. */
+  minimumWetDays: number;
   daily: GradeTable | null;
   /** Null when `status` is `ready` means the hourly records could not be read: say so, never "still collecting". */
   hourly: GradeTable | null;

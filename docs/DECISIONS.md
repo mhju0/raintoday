@@ -1750,8 +1750,11 @@ Block grades on 2026-10-19 → 2026-12-02, rule b (23,382 blocks, 13.9% wet):
 dates at the matched Observation Station. Providers are compared only on units every
 ranked provider forecast; the ranked set is chosen as in 2026-12-02 (most providers, then
 most shared days, then registry order). A ranking is shown when the matched set covers
-at least **16 days** (a majority of the window, the 2026-12-02 principle) and holds at
-least one wet and one dry unit. Ties compare the printed integer scores. The forecast
+at least **16 days** (a majority of the window, the 2026-12-02 principle), holds at
+least one dry unit, and holds at least **3 rainy days** (a day with a wet unit: for
+blocks, a day with a wet block). The owner approved the rainy-day minimum on 2026-12-04
+so that a long dry spell cannot name a leader on one or two showers; on the 2026-12-03
+window every ranked station already had at least 3 (median 8), so no ranking changed. Ties compare the printed integer scores. The forecast
 page's "lately most accurate here" badge names the single daily leader under that gate,
 and nobody on a tie or a failed gate. This replaces the 7-day, 4-day rule of 2026-12-02
 for 3.0.0's display; the 2.x page keeps its rule until 3.0.0 ships.

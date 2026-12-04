@@ -23,6 +23,8 @@ import type { DailyGradingRow, HourlyGradingPair, PrecipProviderId } from "./typ
 export const GRADE_WINDOW_DAYS = 30;
 /** A ranking needs the matched set to cover a majority of the window. */
 export const GRADE_MINIMUM_MATCHED_DAYS = 16;
+/** A ranking also needs this many rainy days in the matched set, so a dry spell cannot crown anyone. */
+export const GRADE_MINIMUM_WET_DAYS = 3;
 /** A chance at or above this line counts as "it will rain" (the 작은 우산 level). */
 export const GRADE_CHANCE_LINE = 35;
 const RECENT_DAYS = 7;
@@ -166,6 +168,7 @@ export function gradeTable(
   units: readonly GradedUnit[],
   nameOf: (id: string) => string,
   minimumMatchedDays = GRADE_MINIMUM_MATCHED_DAYS,
+  minimumWetDays = GRADE_MINIMUM_WET_DAYS,
 ): GradeTable {
   const providers = COMPARED_PROVIDER_IDS as readonly PrecipProviderId[];
   const own = (provider: PrecipProviderId) => units.filter((row) => row.chances[provider] !== undefined);
@@ -188,7 +191,9 @@ export function gradeTable(
   const matched = rankedSet.length >= 2 ? joint(rankedSet) : [];
   const matchedDays = new Set(matched.map((row) => row.day)).size;
   const wetUnits = matched.filter((row) => row.wet).length;
-  const open = gate.providers.length >= 2 && wetUnits > 0 && wetUnits < matched.length;
+  // A day is rainy when any of its units was wet: for blocks, a day with a wet block.
+  const wetDays = new Set(matched.filter((row) => row.wet).map((row) => row.day)).size;
+  const open = gate.providers.length >= 2 && wetDays >= minimumWetDays && wetUnits < matched.length;
 
   const scores = new Map<PrecipProviderId, UnitScore>(
     open
@@ -301,6 +306,7 @@ export function buildGradesView(input: GradesInput): GradesView {
     asOf: end,
     windowDays: GRADE_WINDOW_DAYS,
     minimumMatchedDays: GRADE_MINIMUM_MATCHED_DAYS,
+    minimumWetDays: GRADE_MINIMUM_WET_DAYS,
     daily,
     hourly,
     leader: top ? { id: top.id, name: top.name } : null,
@@ -325,6 +331,7 @@ function unavailableView(status: "no-station" | "unavailable", stationName: stri
     asOf: null,
     windowDays: GRADE_WINDOW_DAYS,
     minimumMatchedDays: GRADE_MINIMUM_MATCHED_DAYS,
+    minimumWetDays: GRADE_MINIMUM_WET_DAYS,
     daily: null,
     hourly: null,
     leader: null,
