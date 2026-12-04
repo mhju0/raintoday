@@ -98,6 +98,8 @@ for (const [name, grades, badge] of [["with a leader", undefined, true], ["with 
     const { thinGrades } = await import("./fixtures/answer.ts");
     await open(page, `/${SEOUL_QUERY}`, { grades: grades === "thin" ? thinGrades : grades });
     await expect(page.locator("#forecast-heading")).toBeVisible();
+    await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(0);
+    await page.locator(".tabs button", { hasText: "내일" }).click();
     await expect(page.getByText("가장 잘 맞힌 곳")).toHaveCount(badge ? 1 : 0);
   });
 }

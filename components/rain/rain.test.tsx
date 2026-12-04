@@ -194,10 +194,13 @@ test("a missing chance prints a dash and no umbrella advice", async () => {
 
 test("the 'lately most accurate here' badge shows only when the server names a leader", async () => {
   const withLeader = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades: readyGrades })) });
-  assert.match(withLeader.text(), /요즘 이 지역에서 가장 잘 맞힌 곳: Open-Meteo/);
+  assert.doesNotMatch(withLeader.text(), /잘 맞힌 곳/, "the daily grade is about tomorrow, so today shows no badge");
+  await withLeader.clickText(".tabs button", "내일");
+  assert.match(withLeader.text(), /요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: Open-Meteo/);
   await withLeader.unmount();
   for (const grades of [thinGrades, null, "missing"] as const) {
     const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades })) });
+    await app.clickText(".tabs button", "내일");
     assert.doesNotMatch(app.text(), /잘 맞힌 곳/, `no badge for ${grades === null ? "null" : typeof grades === "string" ? grades : "thin"} grades`);
     assert.match(app.text(), /우산/, "the page still gives its answer");
     await app.unmount();
@@ -399,6 +402,15 @@ test("with thin evidence the 성적표 shows no ranking and no score, and says s
   assert.equal(app.container.querySelectorAll(".sc").length, 0);
   assert.match(app.text(), /9일 기록/);
   assert.match(app.text(), /채점은 이렇게 해요/, "the method is still explained");
+  await app.unmount();
+});
+
+test("unreadable hourly records keep the daily ranking and say the 3-hour table could not be read", async () => {
+  const grades = { ...readyGrades, hourly: null };
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades })) });
+  assert.match(app.text(), /1위/);
+  assert.match(app.text(), /3시간 단위 기록을 지금 불러오지 못했어요/);
+  assert.doesNotMatch(app.text(), /모으는 중|쌓이면/);
   await app.unmount();
 });
 

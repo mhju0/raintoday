@@ -195,7 +195,8 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
   const umbrella = umbrellaCopy(day.probability);
   const { words, window: rainWindow } = describeRainWindow(selected.blocks);
-  const leader = forecast.grades?.leader ?? null;
+  // The daily grade scores next-day forecasts, so the badge sits on tomorrow only.
+  const leader = selected.day.date === forecast.targetDate ? forecast.grades?.leader ?? null : null;
   const description = describeForecastLocationSelection(location.selection);
   const todayDate = days[0]?.day.date;
   const dateChanged = todayDate !== undefined && kstStamp(now).slice(0, 10) > todayDate;
@@ -237,7 +238,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
                 예상 강수량 {mmText(day.amountMm)} · 최고 {temperatureText(selected.high)} 최저 {temperatureText(selected.low)}
               </p>
               {leader && (
-                <p className="badge"><span>요즘 이 지역에서 가장 잘 맞힌 곳: <b>{leader.name}</b></span></p>
+                <p className="badge"><span>요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></span></p>
               )}
             </div>
           </div>

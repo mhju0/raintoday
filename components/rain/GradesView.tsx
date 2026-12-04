@@ -30,7 +30,7 @@ function ScoreTable({ table }: { table: GradeTable }) {
           <span className="nm">{row.rank !== null && <b className="rk">{row.rank}위</b>} {row.name}</span>
           <span className="pool" aria-hidden="true"><i style={{ width: `${row.score}%` }} /></span>
           <span className="rt">
-            <span>비 온 {table.unit === "day" ? "날" : "칸"} {percentText(row.caughtPct)}</span> <span>헛걸음 {percentText(row.needlessPct)}</span>
+            <span>미리 알려줌 {percentText(row.caughtPct)}</span> <span>괜히 우산 {percentText(row.needlessPct)}</span>
           </span>
           <span className="sc num">{row.score}<small>점</small></span>
         </li>
@@ -181,7 +181,7 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
             {grades?.status === "unavailable" && <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>}
             {ready && !tablesInsufficient && (
               <p className="def">
-                <b>비 온 날 N%</b>는 실제로 비가 온 날 가운데 그 곳이 {UMBRELLA_SMALL}% 이상이라고 말한 날의 비율이에요. <b>헛걸음 N%</b>는 비가 오지 않았는데 {UMBRELLA_SMALL}% 이상이라고 말한 날의 비율이에요.
+                <b>미리 알려줌</b>은 실제로 비가 온 날이나 시간대 가운데 그곳이 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요. <b>괜히 우산</b>은 비가 오지 않았는데 {UMBRELLA_SMALL}% 이상이라고 말한 비율이에요.
               </p>
             )}
           </div>
@@ -198,13 +198,17 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
             <ScoreTable table={ready.daily} />
           </section>
         )}
-        {ready?.hourly && (
+        {ready && (
           <section className="blk" aria-labelledby="g-hourly">
             <div className="sech">
               <h2 id="g-hourly">3시간 단위</h2>
               <p>시간대별로 비가 오고 안 오고를 맞힌 칸이에요</p>
             </div>
-            <ScoreTable table={ready.hourly} />
+            {ready.hourly ? (
+              <ScoreTable table={ready.hourly} />
+            ) : (
+              <p className="empty">3시간 단위 기록을 지금 불러오지 못했어요. 잠시 뒤에 다시 확인해 주세요.</p>
+            )}
           </section>
         )}
         <Influence forecast={forecast} />

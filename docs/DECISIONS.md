@@ -1764,8 +1764,9 @@ to it. Grades are display evidence and never enter `effectiveWeights`.
 
 ## 2026-12-04 — The 3.0.0 page (ADR 0012)
 
-**Decision (owner-approved).** The 2.x page is replaced by three views built from the
-approved "물결" prototype: a landing page, the forecast and the 성적표 at `/grades`.
+**Decision.** The owner approved the "물결" prototype; the retirements listed below
+follow from it and await the owner's explicit confirmation. The 2.x page is replaced by three views built from the
+approved prototype: a landing page, the forecast and the 성적표 at `/grades`.
 `/behind-the-data` redirects to `/grades` permanently (308).
 
 - The badge and the 성적표 read only `grades` (2026-12-04 grading entry). The 7-day,
@@ -1781,3 +1782,6 @@ approved "물결" prototype: a landing page, the forecast and the 성적표 at `
   current temperature, which the owner's feature list does not include.
 - Fonts are self-hosted (Wanted Sans, OFL-1.1, and Instrument Serif through next/font);
   the CSP's `font-src 'self' data:` is unchanged.
+- Hourly series run 50 hours (was 30) and WeatherAPI is read for three days (was two), so
+  every block of tomorrow is covered. Captures keep only their target date's hours, so
+  their stored shape is unchanged; the week gains WeatherAPI on its third day.
