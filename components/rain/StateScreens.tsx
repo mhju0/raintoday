@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
 import { useForecastSession } from "./ForecastSession";
 import { useWaterScene } from "./RainShell";
 
@@ -12,10 +11,9 @@ function StateScreen({ place, heading, headingId, children }: {
   headingId?: string;
   children: React.ReactNode;
 }) {
-  const strip = useRef<HTMLDivElement>(null);
-  useWaterScene({ mode: "strip", percent: null, demo: false }, strip);
+  useWaterScene({ mode: "strip", percent: null, demo: false });
   return (
-    <div className="strip" ref={strip}>
+    <div className="strip">
       <div className="wrap pagehead state">
         {place && <p className="loc">{place}</p>}
         <h1 className="state-h" id={headingId} tabIndex={-1}>{heading}</h1>

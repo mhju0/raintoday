@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
 import type { GradeRow, GradeTable, GradesView as GradesData } from "@/lib/answerView";
 import type { LocalForecastView } from "@/lib/localForecastView";
 import { asOfLine, percentText, recentVerdict, serviceCount, shownPercent, UMBRELLA_SMALL, weekdayOf } from "@/lib/ui/answer";
@@ -152,8 +151,7 @@ function Method({ grades }: { grades: GradesData | null }) {
 
 export function GradesView({ forecast, location }: { forecast: LocalForecastView; location: ChosenForecastLocation }) {
   const { refresh } = useForecastSession();
-  const strip = useRef<HTMLDivElement>(null);
-  useWaterScene({ mode: "strip", percent: 20, demo: false }, strip);
+  useWaterScene({ mode: "strip", percent: 20, demo: false });
   const grades = forecast.grades ?? null;
   const ready = grades && grades.status === "ready" ? grades : null;
   const dateLine = ready?.asOf ? asOfLine(ready.asOf, ready.windowDays) : null;
@@ -169,7 +167,7 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
 
   return (
     <>
-      <div className="strip" ref={strip}>
+      <div className="strip">
         <div className="wrap g-head">
           <div className="g-in">
             <h1 id="grades-heading" tabIndex={-1}>성적표</h1>

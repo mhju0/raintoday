@@ -4,6 +4,7 @@
   --bg:#f2f8fc; --card:#ffffff; --ink:#0a2540; --ink2:#3a526a; --line:rgba(10,37,64,.14);
   --accent:#1664bd; --accent-soft:#dcecfa; --svc:#5d7a93; --qfill:#a9bccd;
   --scrim:rgba(242,248,252,.55);
+  --sheet:rgba(255,255,255,.86);
   --water-fb:linear-gradient(160deg,#e6f3fc,#a9d3ef 70%,#8fc2e6);
   --focus:#0a2540;
   --sans:var(--font-wanted),"Wanted Sans Variable","Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
@@ -14,6 +15,7 @@
     --bg:#06111c; --card:#0c1b2a; --ink:#eaf3fb; --ink2:#a9bdcf; --line:rgba(234,243,251,.17);
     --accent:#74b8f7; --accent-soft:#12304a; --svc:#7893aa; --qfill:#3d566c;
     --scrim:rgba(6,17,28,.62);
+    --sheet:rgba(12,27,42,.88);
     --water-fb:linear-gradient(160deg,#0b2036,#06121f 70%);
     --focus:#eaf3fb;
   }
@@ -32,15 +34,20 @@ button:disabled{cursor:not-allowed}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 [hidden]{display:none!important}
 
-/* water: one canvas. Landing = full screen. Forecast and 성적표 = a quiet strip behind the page head.
-   The gradient is the whole fallback: it shows until (and unless) WebGL draws over it. */
+/* water: one canvas, fixed behind the whole page. Landing = lively and touchable.
+   Forecast and 성적표 = calmer water behind every screen of the page; the page head
+   sits on the water and everything below it on frosted sheets, so text never
+   competes with a ripple. The gradient is the whole fallback: it shows until (and
+   unless) WebGL draws over it. */
 .app{position:relative;min-height:100vh;min-height:100svh}
-.water{position:absolute;left:0;top:0;width:100%;height:var(--wh,22rem);background:var(--water-fb);z-index:0;pointer-events:none;overflow:hidden}
+.water{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;background:var(--water-fb);z-index:0;pointer-events:none;overflow:hidden}
 .water canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .9s ease}
 .water canvas.on{opacity:1}
-.app[data-mode=full] .water{position:fixed;height:100vh;height:100lvh;pointer-events:auto}
+.app[data-mode=full] .water{pointer-events:auto}
 .app[data-mode=full] .water::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,var(--scrim) 0%,transparent 70%)}
-.app:not([data-mode=full]) .water{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.5rem),transparent);mask-image:linear-gradient(#000 calc(100% - 3.5rem),transparent)}
+
+/* a sheet: what floats in front of the water below the page head */
+section.blk,.notes,footer.foot{background:var(--sheet);border-radius:1.5rem;box-shadow:0 0 0 1px var(--line);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1)}
 
 /* header */
 .top{position:relative;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:1rem clamp(.75rem,3vw,3rem);max-width:80rem;margin:0 auto}
@@ -87,7 +94,7 @@ main{position:relative;z-index:2}
 .badge b{font-weight:800}
 .trust{margin-top:.75rem;font-size:.95rem;color:var(--ink)}
 .trust a{color:var(--ink);font-weight:800;display:inline-flex;min-height:44px;align-items:center;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:2px}
-section.blk{margin-top:clamp(2.25rem,5vw,4rem)}
+section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 .sech{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.25rem 1rem;margin-bottom:1rem}
 .sech h2{font-size:1.35rem;font-weight:800}
 .sech p{font-size:.9rem;color:var(--ink2)}
@@ -153,7 +160,7 @@ section.blk{margin-top:clamp(2.25rem,5vw,4rem)}
 .week .cmp{margin:0;border:0;border-radius:0;border-top:1px solid var(--line)}
 @media(max-width:30rem){.day{grid-template-columns:2.8rem minmax(0,1fr) auto auto;padding:.4rem .7rem;gap:.4rem .6rem}.day .tmp{display:none}}
 @media(max-width:20rem){.day{grid-template-columns:minmax(0,1fr) auto}.day .lvl{grid-column:1/-1;grid-row:2}.day .pp{grid-row:1;grid-column:2}.day .mm{grid-column:1/-1;grid-row:3;text-align:left}}
-footer.foot{margin-top:clamp(3rem,7vw,5rem);padding:1.5rem 0 3rem;border-top:1px solid var(--line);font-size:.88rem;color:var(--ink2)}
+footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1rem clamp(12px,3vw,28px);font-size:.88rem;color:var(--ink2)}
 
 /* grades */
 .g-head{padding-top:.5rem}
@@ -177,12 +184,12 @@ footer.foot{margin-top:clamp(3rem,7vw,5rem);padding:1.5rem 0 3rem;border-top:1px
 .rank .sc{text-align:right;font-size:1.7rem;line-height:1}
 .rank .sc small{font-family:var(--sans);font-style:normal;font-size:.75rem;font-weight:700}
 @media(max-width:34rem){.rank li{grid-template-columns:1fr auto auto}.rank .pool{grid-column:1/-1;grid-row:2}}
-@media(max-width:20rem){.rank li{grid-template-columns:minmax(0,1fr) auto}.rank .rt{grid-column:1/-1;grid-row:3;text-align:left}.rank .sc{grid-row:1;grid-column:2}}
+@media(max-width:20rem){section.blk{padding:8px}.rank li{grid-template-columns:minmax(0,1fr) auto;padding:.7rem .6rem}.rank .rt span{white-space:normal}.rank .rt{grid-column:1/-1;grid-row:3;text-align:left}.rank .sc{grid-row:1;grid-column:2}}
 .empty{padding:1.2rem 1.1rem;border-radius:1.25rem;border:1px dashed var(--line);color:var(--ink2)}
 .stack{display:flex;height:2.6rem;border-radius:1.3rem;overflow:hidden;gap:2px;background:var(--bg)}
 .stack i{display:block;background:var(--accent);min-width:3px}
 .infl{list-style:none;margin:1rem 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.5rem,100%),1fr));gap:.25rem 1rem}
-.infl li{display:flex;align-items:center;gap:.5rem;padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.infl li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.95rem}
 .infl li .sw{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);flex:none}
 .infl li .num{margin-left:auto;font-size:1.5rem;line-height:1}
 .said{display:grid;grid-template-columns:1fr;gap:.35rem;list-style:none;margin:0;padding:0}
@@ -236,7 +243,7 @@ footer.foot{margin-top:clamp(3rem,7vw,5rem);padding:1.5rem 0 3rem;border-top:1px
 a.btn2{text-decoration:none;color:var(--ink)}
 .btn2.primary{background:var(--ink);color:var(--bg);box-shadow:none}
 .btn2.primary:hover{box-shadow:0 0 0 3px var(--accent)}
-.notes{margin-top:1.25rem;padding:.9rem 1.1rem;border-radius:1rem;background:var(--card);border:1px solid var(--line);display:grid;gap:.4rem;justify-items:start;font-size:.95rem}
+.notes{margin-top:1.25rem;padding:.9rem 1.1rem;display:grid;gap:.4rem;justify-items:start;font-size:.95rem}
 .empty .btn2{min-height:44px;margin-top:.75rem}
 .loc{display:flex;flex-wrap:wrap;align-items:center;gap:0 .75rem}
 .rk{font-weight:800;margin-right:.2rem}

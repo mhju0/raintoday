@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { placeQuery } from "@/lib/ui/place";
 import { ForecastSessionProvider, useForecastSession } from "./ForecastSession";
 import type { WaterScene } from "./WaterCanvas";
@@ -13,29 +13,13 @@ const WaterCanvas = dynamic(() => import("./WaterCanvas"), { ssr: false });
 
 const SceneContext = createContext<(scene: WaterScene) => void>(() => {});
 
-/**
- * Tell the shell what the water should do for this page, and optionally which
- * element the water strip must reach down to.
- */
-export function useWaterScene(scene: WaterScene, strip?: RefObject<HTMLElement | null>) {
+/** Tell the shell what the water should do for this page. */
+export function useWaterScene(scene: WaterScene) {
   const setScene = useContext(SceneContext);
   const { mode, percent, demo } = scene;
   useEffect(() => {
     setScene({ mode, percent, demo });
   }, [setScene, mode, percent, demo]);
-  useEffect(() => {
-    const element = strip?.current;
-    if (!element || mode !== "strip" || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty("--wh", `${Math.round(element.getBoundingClientRect().bottom + window.scrollY)}px`);
-    set();
-    const observer = new ResizeObserver(set);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--wh");
-    };
-  }, [strip, mode]);
 }
 
 function Header() {

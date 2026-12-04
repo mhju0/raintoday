@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { createWater, LOOKS } from "./waterEngine";
 
 export interface WaterScene {
-  /** `full`: the landing page, a screen of water. `strip`: the calm band behind a page head. */
+  /** `full`: the landing page, lively and touchable. `strip`: the calmer water behind the forecast and the 성적표. */
   mode: "full" | "strip";
   /** Chance of rain that sets the rain rate; null means "calm, no data". */
   percent: number | null;

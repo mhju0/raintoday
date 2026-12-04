@@ -62,10 +62,40 @@ for (const [name, theme] of [["light", light], ["dark", dark]] as const) {
   });
 }
 
-test("text over the water holds 4.5:1 at the shader's worst case, on the strip and the landing page", () => {
+test("text over the water holds 4.5:1 at the shader's worst case, behind the page heads and on the landing page", () => {
   for (const [scene, worst] of Object.entries(WATER_WORST_CASE)) {
     assert.ok(contrast(light.ink, worst.light) >= 4.5, `${scene} light: ${contrast(light.ink, worst.light).toFixed(2)}:1`);
     assert.ok(contrast(dark.ink, worst.dark) >= 4.5, `${scene} dark: ${contrast(dark.ink, worst.dark).toFixed(2)}:1`);
+  }
+});
+
+/** The `--sheet` rgba token of a theme block, composited over a solid colour. */
+function sheetOver(block: string, under: string): string {
+  const match = /--sheet:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(block);
+  assert.ok(match, "--sheet is an rgba() token");
+  const [r, g, b, alpha] = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
+  const base = [1, 3, 5].map((index) => parseInt(under.slice(index, index + 2), 16));
+  return `#${[r, g, b].map((channel, index) =>
+    Math.round(channel * alpha + base[index] * (1 - alpha)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+test("text on a frosted sheet holds 4.5:1 with the shader's worst water behind it, and controls 3:1", () => {
+  const blocks = {
+    light: css.slice(lightStart, css.indexOf("}", lightStart)),
+    dark: css.slice(darkStart, css.indexOf("}", css.indexOf(":root{", darkStart))),
+  };
+  for (const [name, theme] of [["light", light], ["dark", dark]] as const) {
+    for (const water of [WATER_WORST_CASE.strip[name], theme.bg]) {
+      const sheet = sheetOver(blocks[name], water);
+      for (const text of TEXT) {
+        const ratio = contrast(theme[text], sheet);
+        assert.ok(ratio >= 4.5, `${name}: --${text} on a sheet over ${water} is ${ratio.toFixed(2)}:1`);
+      }
+      for (const mark of ["svc", "accent"]) {
+        const ratio = contrast(theme[mark], sheet);
+        assert.ok(ratio >= 3, `${name}: --${mark} on a sheet over ${water} is ${ratio.toFixed(2)}:1`);
+      }
+    }
   }
 });
 

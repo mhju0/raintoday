@@ -1792,3 +1792,16 @@ approved prototype: a landing page, the forecast and the 성적표 at `/grades`.
   daily and hourly records, and the `/grades` page itself, in place of the ribbon.
   The maintenance review also runs after each morning and evening capture, since those
   now feed a public table.
+
+## 2026-12-04 — Water behind the whole page (3.0.1)
+
+**Decision.** At the owner's request, the water on the forecast and 성적표 pages fills
+the whole screen and stays fixed while the page scrolls, as on the landing page,
+instead of a band behind the page head. The rain still follows the selected day's
+chance. The page head sits directly on the water, as before. Every section below it,
+the notes and the footer sit on frosted sheets (`--sheet`: the card colour at 86% in
+light and 88% in dark, blurred), so the information is always in front of the water.
+`lib/ui/themeContrast.test.ts` checks text on a sheet at 4.5:1 and marks at 3:1, with
+the shader's worst water behind it. Sheet padding is in pixels so that enlarged text
+does not push the 성적표 off a 320px screen. Only the landing page's water responds
+to the pointer.

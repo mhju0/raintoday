@@ -36,7 +36,8 @@ the "물결" (ripple) direction after one polish round (A2).
   which always wins. The forecast page. The 성적표, which replaces 근거 데이터;
   `/behind-the-data` redirects to it permanently.
 - **Look.** Water as the single visual idea: a WebGL ripple surface on the landing page and
-  a calm strip behind the answer, loaded client-only with a static fallback, paused when
+  calmer water behind the whole forecast and 성적표 pages (3.0.1; DECISIONS 2026-12-04),
+  with everything below the page head on frosted sheets, loaded client-only with a static fallback, paused when
   hidden or offscreen, still under reduced motion. Wanted Sans (self-hosted, OFL) for text
   and Instrument Serif italic for the big numerals. Light and dark follow the device.
   Korean only, friendly 해요체. Text contrast is at least 4.5:1 on every surface, including
