@@ -9,7 +9,7 @@ For a short feedback loop:
 
 ```sh
 node --test lib/localForecast.test.ts
-npm exec --no -- tsx --test --test-name-pattern="GPS" components/local/LocalForecastExperience.test.tsx
+npm exec --no -- tsx --test --test-name-pattern="device location" components/rain/rain.test.tsx
 npm run test:routes
 npm run typecheck
 ```
@@ -47,12 +47,13 @@ npm start -- --port 3100
 
 Open `http://localhost:3100` at desktop and 390px mobile widths. Check:
 
-- A worked example loads a forecast; location switching and Back restore the right place.
-- GPS requests permission only after a click. Neither the address bar nor record links
-  contain device coordinates; the record link contains only the matched public station id.
-- Area record links preserve shareable coordinates. Station-only records do not claim a
-  distance from the visitor. Missing station matches show no evidence, not Seoul's record.
-- The ribbon responds to arrow keys, and the raw scoring table can fold/unfold without horizontal overflow.
+- A first visit shows the search page; a worked example loads a forecast, and a place named in the
+  address wins over the remembered place. Back restores the right place.
+- GPS requests permission only after a click. The address bar never contains device coordinates.
+- The three-hour gauges respond to arrow keys, Home and End; a tap opens the per-service comparison.
+- The 성적표 page prints its "기준 · 최근 30일" date, and shows no ranking while the record is short.
+- `/behind-the-data` redirects permanently to `/grades`.
+- Light and dark follow the device; there is no toggle. With reduced motion the water is a still frame.
 - Browser console has no hydration or runtime errors.
 
 A pinned Playwright regression suite uses fixed forecast and search responses,
@@ -64,9 +65,10 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-It checks location selection, evidence expansion and timeline keyboard interaction
-at 390 px and 1440 px, and that the search field marks focus with its own border
-while buttons keep the keyboard focus ring. It runs against the last `npm run build`,
+It checks the landing page, URL-over-remembered-place precedence, the answer and gauge
+comparison, keyboard block navigation, the leader badge's gating, thin-evidence 성적표,
+API error states, the `/behind-the-data` redirect, metadata, reduced motion, and the absence
+of horizontal overflow at 320 px (also at 200% text) through 1440 px. It runs against the last `npm run build`,
 so rebuild after changing CSS or components. CI installs only Chromium's headless shell
 (`--with-deps --only-shell chromium`), with no headed/full Chrome download, and runs the
 suite after the production build. The full suite runs with full parallelism across two workers

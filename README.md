@@ -2,13 +2,13 @@
 
 Rain forecasts for South Korea, with the evidence behind tomorrow’s forecast.
 
-**[Live app](https://raintoday.vercel.app)** · [How forecasts are evaluated](https://raintoday.vercel.app/behind-the-data)
+**[Live app](https://raintoday.vercel.app)** · [성적표: how forecasts are graded](https://raintoday.vercel.app/grades)
 
-Check rain probability and amount, compare five weather providers, and inspect the station evidence behind tomorrow’s blend. The interface is Korean; choose 서울, 부산, 제주 or 강릉 to try it without sharing device location.
+One answer per day: the chance of rain, whether to take an umbrella, and a water gauge for every three hours. Tap a block to see what each of the five weather providers said for it. A 성적표 page grades the providers against station observations over the last 30 days and ranks them once enough days are on record. The interface is Korean, follows the device’s light or dark setting, and opens on a search page for first visits; choose 서울, 부산, 제주 or 강릉 to try it without sharing device location.
 
-![A Seoul forecast with umbrella advice, three-hour rain blocks and each service's values for the selected block](docs/screenshots/forecast-seoul-20261203.webp)
+![A Seoul forecast for tomorrow: a 78% chance of rain, the umbrella advice, eight three-hour water gauges and each service's values for the selected block](docs/screenshots/forecast-seoul-20261204.webp)
 
-Production capture from December 3, 2026, in Seoul; this is not current weather.
+Rendered from the repository’s sample data for Seoul on December 4, 2026; this is not current weather.
 
 ## Engineering decisions
 
