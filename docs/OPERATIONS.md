@@ -347,6 +347,13 @@ verified v3.1.0 commit `25dd0e34f4fe68f24cc83900b1fe3fe149efef98` to the existin
 allowlist; selected-action restrictions and required SHA pinning remain enabled.
 When updating this helper, review both the workflow pin and the repository setting.
 
+December 3: GitHub began restricting `pull_request_target` on public repositories by
+default, so the helper failed at startup on every PR (a red run, not a required check).
+It now runs on `pull_request`, GitHub's documented Dependabot auto-merge pattern:
+Dependabot-authored runs receive the job's write permissions, fork PRs stay read-only,
+and the job is skipped for every other author. The repository keeps the default
+`pull_request_target` restriction; do not loosen that policy for this helper.
+
 Keep `.vercelignore` aligned with private/local exclusions in `.gitignore`; the CLI
 upload must not include local archives or agent state. Prefer the Git integration.
 
