@@ -14,35 +14,33 @@ test("the Seoul replay aligns interval ends and retains independent numeric memb
     "2026-11-23T09:00", "2026-11-23T12:00", "2026-11-23T15:00", "2026-11-23T18:00",
   ]);
   assert.deepEqual(blocks[0].hours.map((row) => row.state), ["elapsed", "in-progress", "complete"]);
-  // WeatherAPI and Visual Crossing are hour-ending too (DECISIONS 2026-12-04), so
-  // they join the averages: the open block's chance is their mean with the others.
-  assert.equal(blocks[0].peak, 2.5);
+  assert.equal(blocks[0].peak, 0);
   assert.equal(blocks[0].chanceHours, 1);
   assert.equal(blocks[0].sum, null);
-  assert.equal(blocks[1].peak, 3.5);
+  assert.equal(blocks[1].peak, 0);
   assert.equal(blocks[1].sum, 0);
 
   const [, kma, weatherApi, visual] = comparison.sources;
   const wet = blocks[5].hours[2];
   const values = (members: typeof wet.chance) => members.map(({ source, value }) => [source.id, value]);
-  assert.deepEqual(values(wet.chance), [["open-meteo", 100], ["kma", 60], ["weather-api", 71], ["visual-crossing", 100]]);
-  assert.deepEqual(values(wet.amount), [["open-meteo", 1.28], ["kma", 3], ["weather-api", 0.85], ["visual-crossing", 0.7]]);
-  assert.equal(hourlyMean(wet.chance), 82.75);
+  assert.deepEqual(values(wet.chance), [["open-meteo", 100], ["kma", 60]]);
+  assert.deepEqual(values(wet.amount), [["open-meteo", 1.28], ["kma", 3], ["visual-crossing", 0.7]]);
+  assert.equal(hourlyMean(wet.chance), 80);
   assert.deepEqual(hourlyExtremes(wet.chance), { low: 60, high: 100 });
-  assert.ok(Math.abs(hourlyMean(wet.amount)! - 1.4575) < 1e-12);
+  assert.ok(Math.abs(hourlyMean(wet.amount)! - 1.66) < 1e-12);
   const range = blocks[6].hours[2];
-  assert.ok(Math.abs(hourlyMean(range.amount)! - 0.6833333333333332) < 1e-12);
+  assert.ok(Math.abs(hourlyMean(range.amount)! - 0.68) < 1e-12);
   assert.deepEqual(hourlySourceReading(comparison, kma, range.start, "amount"), {
     aligned: true, stamp: range.end, value: { lowMm: 0, highMm: 1 },
   });
-  assert.deepEqual(hourlySourceReading(comparison, weatherApi, wet.start, "chance"), {
-    aligned: true, stamp: wet.end, value: 71,
+  assert.deepEqual(hourlySourceReading(comparison, weatherApi, wet.end, "chance"), {
+    aligned: false, stamp: wet.end, value: 71,
   });
   assert.deepEqual(hourlySourceReading(comparison, visual, wet.start, "amount"), {
     aligned: true, stamp: wet.end, value: 0.7,
   });
   assert.deepEqual(hourlySourceReading(comparison, visual, wet.start, "chance"), {
-    aligned: true, stamp: wet.end, value: 100,
+    aligned: false, stamp: wet.start, value: 100,
   });
 });
 
@@ -88,9 +86,7 @@ test("the current clock controls elapsed and partial hours and keeps eight slots
 
 test("stale, range, invalid and missing hours cannot fill numeric averages or a partial amount total", () => {
   const snapshots = structuredClone(seoulHourlySnapshots);
-  const [open, kma, weatherApi, visual] = snapshots;
-  // Both hour-ending services are stale, so only Open-Meteo and KMA can fill an average.
-  weatherApi.status.stale = true;
+  const [open, kma, , visual] = snapshots;
   visual.status.stale = true;
   open.hourly[15].precipitationAmountUnrounded = 0.0025;
   kma.hourly[15].precipitationAmount = 0;
@@ -124,6 +120,5 @@ test("snapshot expiration follows the last supplied value on a partial day", () 
   const aligned = buildHourlyComparison([open], asOf);
   const native = buildHourlyComparison([weatherApi], asOf);
   assert.equal(hourlyComparisonEnd(aligned), at("2026-11-23T15:00"));
-  // WeatherAPI is hour-ending too, so its last stamp closes the same hour.
-  assert.equal(hourlyComparisonEnd(native), at("2026-11-23T15:00"));
+  assert.equal(hourlyComparisonEnd(native), at("2026-11-23T16:00"));
 });

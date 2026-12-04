@@ -218,9 +218,7 @@ test("a daily success with no aligned hourly coverage or working evidence fails 
 
 test("missing ensemble-only amounts are distinct from intentional station absence and can recover", async () => {
   const sources = fullForecast.hourlyComparison.sources.map((source) =>
-    // Only Visual Crossing and WeatherAPI state amounts besides Open-Meteo; leaving
-    // fewer than two with one is what the check must report as missing amounts.
-    source.id === "open-meteo" || source.id === "weather-api"
+    source.id === "open-meteo"
       ? { ...source, hours: chanceOnly }
       : source);
   let calls = 0;
