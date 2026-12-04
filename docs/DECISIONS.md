@@ -1759,3 +1759,23 @@ available providers' block chances, aligned as above. On the data above it score
 against Open-Meteo's 65 and catches more rain blocks (88% vs 83%). The learned hourly
 weights still wait for the switch rule of 2026-10-28; this decision adds no threshold
 to it. Grades are display evidence and never enter `effectiveWeights`.
+
+## 2026-12-04 — The 3.0.0 page (ADR 0012)
+
+**Decision (owner-approved).** The 2.x page is replaced by three views built from the
+approved "물결" prototype: a landing page, the forecast and the 성적표 at `/grades`.
+`/behind-the-data` redirects to `/grades` permanently (308).
+
+- The badge and the 성적표 read only `grades` (2026-12-04 grading entry). The 7-day,
+  4-day disclosure of 2026-12-02 is no longer shown; `recentRecord` stays in the
+  response for older clients and is not read by the page.
+- The forecast's hours are the served `blocks`, so the 2.x ribbon's own alignment table
+  (`HOURLY_ALIGNMENT`) no longer reaches a visitor.
+- Shared links keep their `?lat&lon&name&area` form and always beat the remembered place.
+  `?choose=1` opens the landing page; it replaces clicking the brand to forget a place.
+- Retired with the old page: the `#compare=` detail view and `#forecast=` hash, the
+  current temperature, the record page's station picker and `?station` links, and the
+  chooser's provider list. None of them carried a number the new page lacks, except the
+  current temperature, which the owner's feature list does not include.
+- Fonts are self-hosted (Wanted Sans, OFL-1.1, and Instrument Serif through next/font);
+  the CSP's `font-src 'self' data:` is unchanged.
