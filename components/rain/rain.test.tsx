@@ -1,0 +1,427 @@
+import assert from "node:assert/strict";
+import test, { mock } from "node:test";
+import { JSDOM } from "jsdom";
+import type { LocalForecastView } from "../../lib/localForecastView.ts";
+import { FIXED_NOW, SEOUL_QUERY, readyGrades, searchCandidate, seoulForecast, thinGrades } from "../../tests/browser/fixtures/answer.ts";
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
+test.after(() => dom.window.close());
+for (const [name, value] of Object.entries({
+  window: dom.window,
+  self: dom.window,
+  document: dom.window.document,
+  navigator: dom.window.navigator,
+  HTMLElement: dom.window.HTMLElement,
+  HTMLInputElement: dom.window.HTMLInputElement,
+  Event: dom.window.Event,
+  KeyboardEvent: dom.window.KeyboardEvent,
+})) {
+  Object.defineProperty(globalThis, name, { configurable: true, value });
+}
+Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+// The page's clock is the KST wall clock; pin it to the fixtures' Friday afternoon.
+mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { ForecastSessionProvider } = await import("./ForecastSession.tsx");
+const { HomeView } = await import("./HomeView.tsx");
+const { GradesPage } = await import("./GradesPage.tsx");
+const { EXAMPLE_FORECAST_LOCATIONS } = await import("../../lib/exampleLocations.ts");
+const { STORED_LOCATION_KEY } = await import("../../lib/ui/place.ts");
+
+type Responder = (body: { latitude: number; longitude: number; name: string }) => Response | Promise<Response>;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+interface Harness {
+  container: HTMLElement;
+  forecastBodies: Array<{ latitude: number; longitude: number; name: string }>;
+  text(): string;
+  click(selector: string): Promise<void>;
+  clickText(selector: string, text: string | RegExp): Promise<void>;
+  unmount(): Promise<void>;
+}
+
+async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+async function mount(options: {
+  path?: string;
+  stored?: object | null;
+  page?: "home" | "grades";
+  respond?: Responder;
+  search?: (query: string) => Response;
+}): Promise<Harness> {
+  window.localStorage.clear();
+  window.history.replaceState(null, "", options.path ?? "/");
+  if (options.stored) window.localStorage.setItem(STORED_LOCATION_KEY, JSON.stringify(options.stored));
+  const forecastBodies: Harness["forecastBodies"] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/api/local-forecast")) {
+      const body = JSON.parse(String(init?.body));
+      forecastBodies.push(body);
+      return (options.respond ?? (() => json(seoulForecast())))(body);
+    }
+    if (url.includes("/api/locations/search")) return options.search?.(url) ?? json({ results: [searchCandidate] });
+    throw new Error(`unexpected request ${url}`);
+  }) as typeof fetch;
+  document.body.replaceChildren();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <ForecastSessionProvider>{options.page === "grades" ? <GradesPage /> : <HomeView />}</ForecastSessionProvider>,
+    );
+  });
+  await flush();
+  const click = async (selector: string) => {
+    const element = container.querySelector<HTMLElement>(selector);
+    assert.ok(element, `no element for ${selector}`);
+    await act(async () => {
+      element.click();
+    });
+    await flush();
+  };
+  return {
+    container,
+    forecastBodies,
+    text: () => container.textContent ?? "",
+    click,
+    async clickText(selector, text) {
+      const element = [...container.querySelectorAll<HTMLElement>(selector)].find((candidate) =>
+        typeof text === "string" ? candidate.textContent?.includes(text) : text.test(candidate.textContent ?? ""),
+      );
+      assert.ok(element, `no ${selector} containing ${text}`);
+      await act(async () => {
+        element.click();
+      });
+      await flush();
+    },
+    async unmount() {
+      await act(async () => root.unmount());
+    },
+  };
+}
+
+const seoulStored = { name: "서울특별시 종로구", latitude: 37.573, longitude: 126.979, elevationM: null, selection: { kind: "area", areaKind: "administrative-area" } };
+const busanStored = { name: "부산광역시", latitude: 35.18, longitude: 129.075, elevationM: null, selection: { kind: "area", areaKind: "administrative-area" } };
+
+test("a first visit sees the landing page: search, device location and the example places", async () => {
+  const app = await mount({});
+  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  assert.ok(app.container.querySelector('input[role="combobox"]'));
+  assert.match(app.text(), /현재 위치 사용/);
+  for (const example of EXAMPLE_FORECAST_LOCATIONS) assert.match(app.text(), new RegExp(example.short));
+  assert.equal(app.forecastBodies.length, 0, "nothing is requested before a place is chosen");
+  await app.unmount();
+});
+
+test("an example place loads its forecast and leaves the landing page", async () => {
+  const app = await mount({});
+  await app.clickText("button.chip", "부산");
+  assert.equal(app.forecastBodies.length, 1);
+  assert.equal(app.forecastBodies[0].name, "부산광역시");
+  assert.match(app.text(), /비가 올 확률/);
+  assert.equal(window.location.search, `?${new URLSearchParams({ lat: "35.17974", lon: "129.07507", name: "부산광역시", area: "h" })}`);
+  await app.unmount();
+});
+
+test("a returning visitor opens at the last place without being asked", async () => {
+  const app = await mount({ stored: seoulStored });
+  assert.equal(app.forecastBodies.length, 1);
+  assert.equal(app.forecastBodies[0].name, seoulStored.name);
+  assert.match(app.text(), /서울특별시 종로구/);
+  await app.unmount();
+});
+
+test("a place named in the address wins over the remembered place", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}`, stored: busanStored });
+  assert.equal(app.forecastBodies.length, 1);
+  assert.equal(app.forecastBodies[0].name, "서울특별시 종로구");
+  assert.equal(app.forecastBodies[0].latitude, 37.573);
+  await app.unmount();
+});
+
+test("asking for the landing page shows it even when a place is remembered", async () => {
+  const app = await mount({ path: "/?choose=1", stored: busanStored });
+  assert.equal(app.forecastBodies.length, 0);
+  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  await app.unmount();
+});
+
+test("an unreadable address says so and does not quietly open the remembered place", async () => {
+  const app = await mount({ path: "/?lat=abc&lon=1&name=x", stored: busanStored });
+  assert.equal(app.forecastBodies.length, 0);
+  assert.match(app.text(), /링크의 예보 위치를 확인할 수 없어요/);
+  await app.unmount();
+});
+
+test("the answer is the blend's chance, the umbrella line and the printed percentage", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}` });
+  assert.match(app.text(), /오늘 비가 올 확률/);
+  assert.match(app.text(), /우산 없어도 괜찮아요/);
+  assert.equal(app.container.querySelector(".big")?.textContent, "15%");
+  await app.clickText(".tabs button", "내일");
+  assert.match(app.text(), /우산 꼭 챙기세요/);
+  assert.equal(app.container.querySelector(".big")?.textContent, "78%");
+  assert.match(app.text(), /오후에 비가 와요/);
+  await app.unmount();
+});
+
+test("the middle umbrella level reads 작은 우산 and still shows the percentage", async () => {
+  const forecast = seoulForecast();
+  forecast.week![0] = { ...forecast.week![0], probability: 35 };
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
+  assert.match(app.text(), /작은 우산 하나 챙기면 좋아요/);
+  assert.equal(app.container.querySelector(".big")?.textContent, "35%");
+  await app.unmount();
+});
+
+test("a missing chance prints a dash and no umbrella advice", async () => {
+  const forecast = seoulForecast();
+  forecast.week![0] = { ...forecast.week![0], probability: null, amountMm: null };
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
+  assert.equal(app.container.querySelector(".big")?.textContent, "—");
+  assert.doesNotMatch(app.text(), /우산 꼭|작은 우산|우산 없어도/);
+  assert.match(app.text(), /예상 강수량 —/);
+  await app.unmount();
+});
+
+test("the 'lately most accurate here' badge shows only when the server names a leader", async () => {
+  const withLeader = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades: readyGrades })) });
+  assert.match(withLeader.text(), /요즘 이 지역에서 가장 잘 맞힌 곳: Open-Meteo/);
+  await withLeader.unmount();
+  for (const grades of [thinGrades, null, "missing"] as const) {
+    const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades })) });
+    assert.doesNotMatch(app.text(), /잘 맞힌 곳/, `no badge for ${grades === null ? "null" : typeof grades === "string" ? grades : "thin"} grades`);
+    assert.match(app.text(), /우산/, "the page still gives its answer");
+    await app.unmount();
+  }
+});
+
+test("the 3-hour gauges mark the current block, fade the past and open a comparison on tap", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}` });
+  const tanks = [...app.container.querySelectorAll<HTMLElement>(".gc")];
+  assert.equal(tanks.length, 8);
+  assert.equal(app.container.querySelectorAll(".gc.past").length, 5, "00 to 15 are over at 15:10");
+  assert.equal(app.container.querySelector(".gc .nt")?.textContent, "", "no marker before the current block");
+  assert.equal([...app.container.querySelectorAll(".nt")].filter((node) => node.textContent === "지금").length, 1);
+  assert.equal(app.container.querySelector<HTMLElement>(".gc:nth-child(6) .wl")?.style.height, "15%");
+  await app.clickText(".gc", "18시");
+  assert.match(app.text(), /오늘 오후 6시부터 3시간/);
+  for (const name of ["오늘비", "Open-Meteo", "기상청", "Pirate Weather", "WeatherAPI", "Visual Crossing"]) assert.match(app.text(), new RegExp(name));
+  assert.match(app.text(), /— 는 그곳에서 값을 알려주지 않았다는 뜻이에요/, "a service with no amount says so");
+  assert.equal(app.container.querySelector(".gc[aria-expanded=true]")?.textContent?.includes("18시"), true);
+  await app.unmount();
+});
+
+test("a day's comparison uses each service's whole-day numbers", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}` });
+  await app.clickText(".day", "내일");
+  const cmp = app.container.querySelector("#cmp-day-1")?.textContent ?? "";
+  assert.match(cmp, /내일 하루 비교/);
+  assert.match(cmp, /Open-Meteo80%7\.5mm/);
+  assert.match(cmp, /기상청60%발표 없음—/);
+  await app.unmount();
+});
+
+test("arrow keys move between the gauge blocks", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}` });
+  const buttons = [...app.container.querySelectorAll<HTMLButtonElement>(".gc")];
+  buttons[2].focus();
+  const press = async (key: string) => {
+    await act(async () => {
+      document.activeElement?.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+  };
+  await press("ArrowRight");
+  assert.equal(document.activeElement, buttons[3]);
+  await press("ArrowLeft");
+  await press("ArrowLeft");
+  assert.equal(document.activeElement, buttons[1]);
+  await press("End");
+  assert.equal(document.activeElement, buttons[7]);
+  await press("ArrowRight");
+  assert.equal(document.activeElement, buttons[7], "no wrapping past the last block");
+  await press("Home");
+  assert.equal(document.activeElement, buttons[0]);
+  await app.unmount();
+});
+
+test("without block data the page says the hours could not be loaded and invents no gauges", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ blocks: false })) });
+  assert.equal(app.container.querySelectorAll(".gc").length, 0);
+  assert.match(app.text(), /시간대별 예보를 불러오지 못했어요/);
+  assert.match(app.text(), /우산 없어도 괜찮아요/, "the daily answer still stands");
+  assert.doesNotMatch(app.text(), /오늘 오후/);
+  await app.unmount();
+});
+
+test("an out-of-area place is explained and offers no retry that cannot work", async () => {
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json({ error: "invalid_location" }, 400) });
+  assert.match(app.text(), /서비스 지역 밖이에요/);
+  assert.doesNotMatch(app.text(), /다시 시도/);
+  assert.match(app.text(), /지역 다시 고르기/);
+  await app.unmount();
+});
+
+test("429 and 503 have their own words, and retry asks again", async () => {
+  let calls = 0;
+  const app = await mount({
+    path: `/${SEOUL_QUERY}`,
+    respond: () => (++calls === 1 ? json({ error: "rate_limited" }, 429) : calls === 2 ? json({ error: "forecast_unavailable" }, 503) : json(seoulForecast())),
+  });
+  assert.match(app.text(), /요청이 많아서 잠시 쉬고 있어요/);
+  await app.clickText("button", "다시 시도");
+  assert.match(app.text(), /예보를 불러오지 못했어요/);
+  await app.clickText("button", "다시 시도");
+  assert.equal(calls, 3);
+  assert.match(app.text(), /비가 올 확률/);
+  await app.unmount();
+});
+
+function stubGeolocation(result: { code: number } | { latitude: number; longitude: number } | "missing") {
+  Object.defineProperty(window.navigator, "geolocation", {
+    configurable: true,
+    value: result === "missing" ? undefined : {
+      getCurrentPosition(ok: (position: unknown) => void, fail: (error: unknown) => void) {
+        if ("code" in result) fail({ code: result.code });
+        else ok({ coords: { latitude: result.latitude, longitude: result.longitude, accuracy: 25, altitude: null } });
+      },
+    },
+  });
+}
+
+test("device location: a granted fix is forecast without writing coordinates into the address", async () => {
+  stubGeolocation({ latitude: 37.5, longitude: 127 });
+  const app = await mount({});
+  await app.clickText("button", "현재 위치 사용");
+  assert.equal(app.forecastBodies[0].latitude, 37.5);
+  assert.equal(window.location.search, "", "a device fix never reaches the address");
+  await app.unmount();
+});
+
+test("device location errors are named: denied, unavailable, unsupported", async () => {
+  stubGeolocation({ code: 1 });
+  let app = await mount({});
+  await app.clickText("button", "현재 위치 사용");
+  assert.match(app.text(), /위치 권한이 꺼져 있어요/);
+  await app.unmount();
+  stubGeolocation({ code: 2 });
+  app = await mount({});
+  await app.clickText("button", "현재 위치 사용");
+  assert.match(app.text(), /위치를 확인하지 못했어요/);
+  await app.unmount();
+  stubGeolocation("missing");
+  app = await mount({});
+  await app.clickText("button", "현재 위치 사용");
+  assert.match(app.text(), /이 브라우저에서는 위치 기능을 쓸 수 없어요/);
+  await app.unmount();
+});
+
+test("search: short queries, empty results and rate limits each have a message", async () => {
+  const app = await mount({
+    search: (url) => (url.includes(encodeURIComponent("없는곳")) ? json({ results: [] }) : url.includes(encodeURIComponent("많은요")) ? json({}, 429) : json({ results: [searchCandidate] })),
+  });
+  const input = app.container.querySelector<HTMLInputElement>("input")!;
+  const type = async (value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(input, value);
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+  };
+  await type("종");
+  assert.match(app.text(), /두 글자 이상/);
+  await type("없는곳");
+  assert.match(app.text(), /일치하는 행정구역을 찾지 못했어요/);
+  await type("많은요");
+  assert.match(app.text(), /검색 요청이 많아요/);
+  assert.match(app.text(), /다시 시도/);
+  await type("종로");
+  assert.equal(app.container.querySelectorAll('[role="option"]').length, 1);
+  await act(async () => {
+    input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await flush();
+  assert.equal(app.forecastBodies[0].name, "서울특별시 종로구", "Enter commits the highlighted result with its full label");
+  await app.unmount();
+});
+
+test("a response from yesterday says the date changed and offers a fresh load", async () => {
+  mock.timers.setTime(Date.parse("2026-12-05T00:30:00+09:00"));
+  try {
+    const app = await mount({ path: `/${SEOUL_QUERY}` });
+    assert.match(app.text(), /날짜가 바뀌었어요/);
+    assert.match(app.text(), /새로 불러오기/);
+    await app.unmount();
+  } finally {
+    mock.timers.setTime(FIXED_NOW.getTime());
+  }
+});
+
+test("a service that has gone quiet is named on the page rather than hidden", async () => {
+  const forecast: LocalForecastView = seoulForecast();
+  forecast.hourlyComparison = { ...forecast.hourlyComparison!, sources: [{ id: "kma", name: "기상청", status: "stale", hours: {} }] } as LocalForecastView["hourlyComparison"];
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
+  assert.match(app.text(), /한 곳은 최신 예보를 받지 못해/);
+  await app.unmount();
+});
+
+test("the 성적표 prints its date and window, ranks, and defines the score", async () => {
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades" });
+  assert.match(app.text(), /2026년 12월 4일 기준 · 최근 30일/);
+  assert.match(app.text(), /1위\s*Open-Meteo/);
+  assert.match(app.text(), /91점/);
+  assert.match(app.text(), /채점은 이렇게 해요/);
+  assert.match(app.text(), /0점은 .*평소 비가 오는 정도만 알고 찍은 것과 다르지 않다/);
+  assert.match(app.text(), /100점은 완벽하게 맞혔다/);
+  assert.match(app.text(), /최근 30일/);
+  assert.match(app.text(), /16일 이상/);
+  assert.equal(app.container.querySelectorAll(".said li").length, 7);
+  assert.match(app.text(), /빗나갔어요/, "a wrong call is said plainly");
+  await app.unmount();
+});
+
+test("with thin evidence the 성적표 shows no ranking and no score, and says so calmly", async () => {
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: thinGrades })) });
+  assert.match(app.text(), /아직 성적을 매기는 중이에요/);
+  assert.doesNotMatch(app.text(), /\d위/);
+  assert.doesNotMatch(app.text(), /\d+점(?!은|에서|까지)/, "no score is printed; only the method text names the 0 to 100 scale");
+  assert.equal(app.container.querySelectorAll(".sc").length, 0);
+  assert.match(app.text(), /9일 기록/);
+  assert.match(app.text(), /채점은 이렇게 해요/, "the method is still explained");
+  await app.unmount();
+});
+
+test("a 성적표 the server did not send is the still-collecting state, never an empty table of zeros", async () => {
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: "missing" })) });
+  assert.match(app.text(), /성적표를 준비하고 있어요/);
+  assert.equal(app.container.querySelectorAll(".rank").length, 0);
+  assert.equal(app.container.querySelectorAll(".sc").length, 0);
+  assert.doesNotMatch(app.text(), /\d+점(?!은|에서|까지)/);
+  await app.unmount();
+});
+
+test("unreadable records are not presented as a dry spell", async () => {
+  const unavailable = { ...thinGrades, status: "unavailable" as const, asOf: null, daily: null, hourly: null, recentDays: [] };
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: unavailable })) });
+  assert.match(app.text(), /기록을 지금 불러오지 못했어요/);
+  assert.doesNotMatch(app.text(), /비 안 왔어요|비 소식 없어요/);
+  await app.unmount();
+});
+
+test("the 성적표 with no place chosen asks for one instead of guessing", async () => {
+  const app = await mount({ path: "/grades", page: "grades" });
+  assert.match(app.text(), /지역을 고른 뒤에 볼 수 있어요/);
+  assert.equal(app.forecastBodies.length, 0);
+  await app.unmount();
+});

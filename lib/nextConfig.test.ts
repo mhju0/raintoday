@@ -14,3 +14,34 @@ test("permissions policy allows the user-triggered same-origin location flow", a
     "camera=(), microphone=(), geolocation=(self), payment=()",
   );
 });
+
+test("the content security policy needs no CDN: fonts are self-hosted", async () => {
+  const rules = await nextConfig.headers!();
+  const csp = rules.flatMap((rule) => rule.headers).find((header) => header.key === "Content-Security-Policy")?.value;
+  assert.ok(csp);
+  assert.match(csp, /font-src 'self' data:(;|$)/);
+  assert.match(csp, /style-src 'self' 'unsafe-inline'/);
+  assert.ok(!/https?:\/\/(?!.*sentry)[^\s;]*(jsdelivr|googleapis|gstatic)/.test(csp));
+});
+
+test("/behind-the-data is a permanent redirect to the 성적표", async () => {
+  const redirects = await nextConfig.redirects!();
+  assert.deepEqual(
+    redirects.find((rule) => rule.source === "/behind-the-data"),
+    { source: "/behind-the-data", destination: "/grades", permanent: true },
+  );
+});
+
+test("the retired weather routes still land on the forecast", async () => {
+  const redirects = await nextConfig.redirects!();
+  for (const source of ["/atmosphere", "/diagnostics"]) {
+    assert.equal(redirects.find((rule) => rule.source === source)?.destination, "/");
+  }
+});
+
+test("the sitemap advertises the forecast and the 성적표, not the retired page", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../app/sitemap.ts", import.meta.url), "utf8");
+  assert.match(source, /\["\/", "\/grades"\]/);
+  assert.ok(!source.includes("behind-the-data"));
+});

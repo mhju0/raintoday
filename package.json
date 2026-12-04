@@ -15,7 +15,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "npm run test:lib && npm run test:ui && npm run test:routes",
     "test:lib": "node --test \"lib/**/*.test.ts\"",
-    "test:ui": "tsx --test components/local/LocalForecastExperience.test.tsx",
+    "test:ui": "tsx --test \"components/**/*.test.tsx\"",
     "test:routes": "tsx --test \"app/api/**/*.test.ts\"",
     "verify": "npm run lint && npm run typecheck && npm run test:dependency-compatibility && npm test && npm run build",
     "performance:capture": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/local-performance.ts",
