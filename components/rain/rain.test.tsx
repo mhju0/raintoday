@@ -169,7 +169,7 @@ test("the answer is the blend's chance, the umbrella line and the printed percen
   await app.clickText(".tabs button", "내일");
   assert.match(app.text(), /우산 꼭 챙기세요/);
   assert.equal(app.container.querySelector(".big")?.textContent, "78%");
-  assert.match(app.text(), /오후에 비가 와요/);
+  assert.match(app.text(), /오후부터 저녁까지 비가 와요/);
   await app.unmount();
 });
 

@@ -41,6 +41,8 @@ export function percentText(probability: number | null | undefined): string {
 export function mmText(mm: number | null | undefined): string {
   if (mm === null || mm === undefined || !Number.isFinite(mm)) return "—";
   if (mm === 0) return "0mm";
+  // Ten and up drops the decimal, so four amounts still fit side by side on a phone.
+  if (mm >= 9.95) return `${Math.round(mm)}mm`;
   const rounded = Math.round(mm * 10) / 10;
   return `${rounded === 0 ? "0.1" : rounded}mm`;
 }
@@ -102,7 +104,10 @@ export function describeRainWindow(blocks: readonly AnswerBlock[] | undefined): 
   const last = wet[wet.length - 1];
   const from = hourLabel(first.startHour);
   const to = last.startHour + 3 >= 24 ? "자정" : hourLabel(last.startHour + 3);
-  return { words: `${periodNameForHour(first.startHour)}에 비가 와요`, window: `${from} ~ ${to}` };
+  const start = periodNameForHour(first.startHour);
+  const end = periodNameForHour(last.startHour);
+  const words = start === end ? `${start}에 비가 와요` : `${start}부터 ${end}까지 비가 와요`;
+  return { words, window: `${from} ~ ${to}` };
 }
 
 /** One of the 7-day strip's verdicts: the umbrella call against what fell. */

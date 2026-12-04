@@ -42,6 +42,8 @@ test("a missing amount is a dash, never zero; a real zero stays zero", () => {
   assert.equal(mmText(undefined), "—");
   assert.equal(mmText(0), "0mm");
   assert.equal(mmText(6.4), "6.4mm");
+  assert.equal(mmText(15.24), "15mm", "ten and up drops the decimal");
+  assert.equal(mmText(9.96), "10mm");
   assert.equal(mmText(0.04), "0.1mm", "a trace is not printed as a dry 0");
 });
 
@@ -65,9 +67,9 @@ function block(startHour: number, probability: number | null): AnswerBlock {
 
 test("the rain window names the strong hours, or the umbrella hours when none are strong", () => {
   const strong = [0, 3, 6, 9, 12, 15, 18, 21].map((h, i) => block(h, [20, 22, 30, 45, 72, 85, 70, 38][i]));
-  assert.deepEqual(describeRainWindow(strong), { words: "오후에 비가 와요", window: "오후 12시 ~ 오후 9시" });
+  assert.deepEqual(describeRainWindow(strong), { words: "오후부터 저녁까지 비가 와요", window: "오후 12시 ~ 오후 9시" });
   const mild = [0, 3, 6, 9, 12, 15, 18, 21].map((h, i) => block(h, [5, 5, 10, 40, 45, 20, 10, 5][i]));
-  assert.deepEqual(describeRainWindow(mild), { words: "오전에 비가 와요", window: "오전 9시 ~ 오후 3시" });
+  assert.deepEqual(describeRainWindow(mild), { words: "오전부터 오후까지 비가 와요", window: "오전 9시 ~ 오후 3시" });
   const dry = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => block(h, 8));
   assert.deepEqual(describeRainWindow(dry), { words: "비 소식 없어요", window: null });
 });
