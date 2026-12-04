@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
@@ -172,15 +172,14 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const [tabIndex, setTabIndex] = useState(0);
   const [openBlock, setOpenBlock] = useState<number | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
   const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
   const day = selected?.day;
   const p = shownPercent(day?.probability);
-  useWaterScene({ mode: "strip", percent: p, demo: false }, strip);
+  useWaterScene({ mode: "strip", percent: p, demo: false });
 
   if (!selected || !day) {
     return (
-      <div className="strip" ref={strip}>
+      <div className="strip">
         <div className="wrap pagehead state">
           <h1 className="state-h" id="forecast-heading" tabIndex={-1}>이 위치의 예보를 찾지 못했어요</h1>
           <p className="words">지금은 예보를 내는 곳이 없어요. 잠시 뒤에 다시 불러와 주세요.</p>
@@ -213,7 +212,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
   return (
     <>
-      <div className="strip" ref={strip}>
+      <div className="strip">
         <div className="wrap pagehead">
           <div className="tabs" role="group" aria-label="날짜">
             {tabs.map((entry, index) => (

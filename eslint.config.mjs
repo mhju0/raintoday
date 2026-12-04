@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Git-ignored scratch space for analyses and prototypes (AGENTS.md); never shipped.
+    ".scratch/**",
   ]),
 ]);
 

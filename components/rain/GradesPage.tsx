@@ -1,16 +1,14 @@
 "use client";
 
-import { useRef } from "react";
 import { useForecastSession } from "./ForecastSession";
 import { GradesView } from "./GradesView";
 import { useWaterScene } from "./RainShell";
 import { ErrorScreen, LoadingScreen, NoPlaceScreen } from "./StateScreens";
 
 function Booting() {
-  const strip = useRef<HTMLDivElement>(null);
-  useWaterScene({ mode: "strip", percent: 20, demo: false }, strip);
+  useWaterScene({ mode: "strip", percent: 20, demo: false });
   return (
-    <div className="strip" ref={strip}>
+    <div className="strip">
       <div className="wrap g-head">
         <div className="g-in">
           <h1>성적표</h1>
