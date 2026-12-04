@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  HOURLY_BLEND_PROVIDER_IDS,
   amountBlocks,
   amountSwitchVerdict,
   amountWeights,
   blendAmountError,
   blendBlockAmount,
+  blockAmount,
+  blockChance,
+  hoursByIndex,
+  hourStampOf,
   isWetBlock,
+  observedBlocks,
+  providerBlockChances,
   observedHourIndex,
   providerAmountErrors,
   providerBlockRange,
@@ -195,4 +202,137 @@ test("the switch rule refuses weights that win on one storm and lose on most day
   assert.ok((verdict.outOfSample.weighted.meanAbsErrorMm ?? 1e9) < (verdict.outOfSample.equal.meanAbsErrorMm ?? 0));
   assert.equal(verdict.ready, false);
   assert.ok(verdict.reasons.some((reason) => reason.startsWith("weights win on 1 of 30")));
+});
+
+// ---- Block chances, stamps and the unknown-hour rule (DECISIONS 2026-12-04) ----
+
+const hourAt = (date: string, hour: number, probability: number | null) => ({
+  time: stampAt(date, hour),
+  probability,
+});
+const NEXT = "2026-10-25";
+
+test("stamps map to observation hours: ending, starting, and the midnight hour", () => {
+  assert.equal(observedHourIndex(stampAt(DATE, 1), DATE, "ending"), 0);
+  assert.equal(observedHourIndex(stampAt(DATE, 14), DATE, "ending"), 13);
+  assert.equal(observedHourIndex(stampAt(DATE, 0), DATE, "ending"), null, "the day's own 00:00 ends the previous day's last hour");
+  assert.equal(observedHourIndex(stampAt(NEXT, 0), DATE, "ending"), 23);
+  assert.equal(observedHourIndex(stampAt(NEXT, 1), DATE, "ending"), null);
+  assert.equal(observedHourIndex(stampAt(DATE, 0), DATE, "starting"), 0);
+  assert.equal(observedHourIndex(stampAt(DATE, 23), DATE, "starting"), 23);
+  assert.equal(observedHourIndex(stampAt(NEXT, 0), DATE, "starting"), null);
+});
+
+test("every compared hourly provider but Pirate Weather reads hour-ending", () => {
+  for (const provider of HOURLY_BLEND_PROVIDER_IDS) assert.equal(hourStampOf(provider), "ending", provider);
+  assert.equal(hourStampOf("pirate-weather"), "starting");
+  assert.deepEqual([...HOURLY_BLEND_PROVIDER_IDS], ["open-meteo", "kma", "weather-api", "visual-crossing"]);
+});
+
+test("a block chance is the highest of its three hours and null when any is missing", () => {
+  // Hour-ending: stamps 22, 23 and the next 00:00 cover hours 21, 22 and 23, the last block.
+  const ending = [hourAt(DATE, 22, 10), hourAt(DATE, 23, 70), hourAt(NEXT, 0, 30)];
+  assert.deepEqual(providerBlockChances(ending, DATE, "ending"), [null, null, null, null, null, null, null, 70]);
+  // Hour-starting reads stamps 21, 22, 23 as block 7; the next date's 00:00 is outside.
+  const starting = [hourAt(DATE, 21, 5), hourAt(DATE, 22, 90), hourAt(DATE, 23, 5), hourAt(NEXT, 0, 99)];
+  assert.deepEqual(providerBlockChances(starting, DATE, "starting")[7], 90);
+  // A hole inside the block voids it.
+  assert.equal(providerBlockChances([hourAt(DATE, 22, 10), hourAt(NEXT, 0, 30)], DATE, "ending")[7], null);
+  assert.equal(providerBlockChances([hourAt(DATE, 22, 10), hourAt(DATE, 23, null), hourAt(NEXT, 0, 30)], DATE, "ending")[7], null);
+  // Out-of-range chances are not chances.
+  assert.equal(providerBlockChances([hourAt(DATE, 22, 10), hourAt(DATE, 23, 101), hourAt(NEXT, 0, 30)], DATE, "ending")[7], null);
+});
+
+test("the first block reads stamps 01:00 to 03:00 when hour-ending, 00:00 to 02:00 when hour-starting", () => {
+  const ending = [1, 2, 3].map((hour) => hourAt(DATE, hour, hour * 10));
+  assert.equal(providerBlockChances(ending, DATE, "ending")[0], 30);
+  const starting = [0, 1, 2].map((hour) => hourAt(DATE, hour, hour * 10 + 5));
+  assert.equal(providerBlockChances(starting, DATE, "starting")[0], 25);
+});
+
+test("serving may let the current block keep the hours that remain; grading never does", () => {
+  const byIndex = hoursByIndex([hourAt(DATE, 14, 40), hourAt(DATE, 15, 20)], DATE, "ending");
+  assert.equal(blockChance(byIndex, 12), null);
+  assert.equal(blockChance(byIndex, 12, true), 40);
+  assert.equal(blockChance(hoursByIndex([], DATE, "ending"), 12, true), null);
+});
+
+test("a block amount needs all three exact hours; a band is never a number", () => {
+  const exact = hoursByIndex([1, 2, 3].map((hour) => ({ ...hourAt(DATE, hour, 10), amountMm: 0.5 })), DATE, "ending");
+  assert.equal(blockAmount(exact, 0), 1.5);
+  const banded = hoursByIndex(
+    [{ ...hourAt(DATE, 1, 10), amountMm: 0.5 }, { ...hourAt(DATE, 2, 10), amountMm: null }, { ...hourAt(DATE, 3, 10), amountMm: 0.5 }],
+    DATE,
+    "ending",
+  );
+  assert.equal(blockAmount(banded, 0), null);
+});
+
+function hoursOf(spec: Record<number, { mm: number | null; flag?: string | null }>): HourlyPrecipObservation {
+  return {
+    stationId: "108",
+    date: DATE,
+    hours: Array.from({ length: 24 }, (_, index) => {
+      const entry = spec[index];
+      return entry === undefined ? { mm: 0, qcFlag: null } : { mm: entry.mm, qcFlag: entry.flag ?? null };
+    }),
+    observedAt: "2026-10-26T07:00:00+09:00",
+    source: "kma-asos",
+  };
+}
+
+const excludedOf = (observation: HourlyPrecipObservation) => observedBlocks(observation).map((block) => block.excluded);
+
+test("rule b: a dry block with an unknown hour beside a wet block is excluded", () => {
+  // Block 1 (hours 3-5) wet; blocks 0 and 2 dry, each with a flag-9 hour.
+  const observation = hoursOf({ 4: { mm: 2 }, 1: { mm: 0, flag: "9" }, 7: { mm: 0, flag: "9" } });
+  assert.deepEqual(excludedOf(observation), [true, false, true, false, false, false, false, false]);
+});
+
+test("rule b at the edges: block 0 and block 7 each have one neighbor", () => {
+  const first = hoursOf({ 0: { mm: 0, flag: "9" }, 4: { mm: 1 } });
+  assert.deepEqual(excludedOf(first), [true, false, false, false, false, false, false, false]);
+  const last = hoursOf({ 23: { mm: 0, flag: "9" }, 19: { mm: 1 } });
+  assert.deepEqual(excludedOf(last), [false, false, false, false, false, false, false, true]);
+  // A wet block 0 does not wrap around to block 7.
+  const wrap = hoursOf({ 23: { mm: 0, flag: "9" }, 1: { mm: 3 } });
+  assert.equal(excludedOf(wrap)[7], false);
+});
+
+test("rule b: a wet block on the next date does not count, since blocks are compared inside one date", () => {
+  // Block 7 is dry with an unknown hour and nothing on this date is wet; the next
+  // date's block 0 belongs to another observation.
+  assert.deepEqual(excludedOf(hoursOf({ 23: { mm: 0, flag: "9" } })), Array(8).fill(false));
+});
+
+test("rule b: only a dry block with an unknown hour, and only beside a wet one", () => {
+  // The flagged blocks are wet themselves, so they are graded.
+  assert.deepEqual(excludedOf(hoursOf({ 4: { mm: 2, flag: "9" }, 22: { mm: 0.1, flag: "9" } })), Array(8).fill(false));
+  // A dry block next to a wet one with no unknown hour stays graded.
+  assert.equal(excludedOf(hoursOf({ 4: { mm: 2 } }))[0], false);
+  // A flag 9 away from any wet block stays graded and counts as 0 mm.
+  assert.deepEqual(excludedOf(hoursOf({ 10: { mm: 0, flag: "9" }, 22: { mm: 1 } })), Array(8).fill(false));
+});
+
+test("rule b: a wet neighbor whose own hours are all unknown still triggers it, and is never excluded itself", () => {
+  const observation = hoursOf({
+    3: { mm: 0.1, flag: "9" }, 4: { mm: 0.1, flag: "9" }, 5: { mm: 0.1, flag: "9" },
+    2: { mm: 0, flag: "9" },
+  });
+  const blocks = observedBlocks(observation);
+  assert.equal(blocks[1].wet, true);
+  assert.equal(blocks[1].excluded, false);
+  assert.equal(blocks[0].excluded, true);
+});
+
+test("observed blocks: null mm counts as 0, the wet bar is 0.1 mm, a missing hour row is only reported", () => {
+  const observation = hoursOf({ 0: { mm: null }, 1: { mm: 0.05 }, 2: { mm: 0.05 }, 9: { mm: 0.1 } });
+  observation.hours[20] = null;
+  const blocks = observedBlocks(observation);
+  assert.equal(blocks.length, 8);
+  assert.equal(blocks[0].wet, true, "0.05 + 0.05 reaches 0.1");
+  assert.equal(blocks[3].wet, true);
+  assert.equal(blocks[6].missingHourRow, true);
+  assert.equal(blocks[6].wet, false);
+  assert.equal(blocks[6].excluded, false);
 });

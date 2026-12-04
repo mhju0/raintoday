@@ -4,6 +4,7 @@ import { aggregateCauses, describeErrorTree } from "./errorDetail.ts";
 import type {
   CaptureCohort,
   CompletedComparison,
+  DailyGradingRow,
   EveningCapture,
   ForecastCapture,
   HourlyGradingPair,
@@ -66,6 +67,39 @@ interface HourlyGradingRow {
   hours: HourlyPrecipObservation["hours"];
   observed_at: string;
   source: HourlyPrecipObservation["source"];
+}
+
+interface DailyGradingRowRecord {
+  station_id: string;
+  target_date: string;
+  cohort: CaptureCohort;
+  captured_at: string;
+  providers: ForecastCapture["providers"];
+  frozen_blend: ForecastCapture["frozenBlend"];
+  observation_date: string | null;
+  observed_mm: number | string | null;
+  observation_observed_at: string | null;
+  source: PrecipObservation["source"] | null;
+}
+
+function hourlyPairFromRow(row: HourlyGradingRow): HourlyGradingPair {
+  return {
+    capture: {
+      stationId: row.station_id,
+      targetDate: row.target_date,
+      capturedAt: isoTimestamp(row.captured_at),
+      windowStartHour: row.window_start_hour,
+      providers: row.providers,
+      equalProbability: row.equal_probability,
+    },
+    observation: {
+      stationId: row.station_id,
+      date: row.target_date,
+      hours: row.hours,
+      observedAt: isoTimestamp(row.observed_at),
+      source: row.source,
+    },
+  };
 }
 
 export interface CompletedComparisonsQuery {
@@ -578,22 +612,51 @@ export class PostgresPerformanceStore implements PerformanceStore {
             on h.station_id = c.station_id and h.date = c.target_date
           order by c.target_date, c.station_id
         `;
+    return rows.map(hourlyPairFromRow);
+  }
+
+  async loadHourlyGradingWindow(stationId: string, from: string, to: string): Promise<HourlyGradingPair[]> {
+    const rows = await this.#sql<HourlyGradingRow[]>`
+      select c.station_id, c.target_date::text, c.captured_at::text, c.window_start_hour,
+        c.providers, c.equal_probability, h.hours, h.observed_at::text, h.source
+      from performance_evening_captures c
+      join performance_hourly_observations h
+        on h.station_id = c.station_id and h.date = c.target_date
+      where c.station_id = ${stationId} and c.target_date >= ${from} and c.target_date <= ${to}
+      order by c.target_date
+    `;
+    return rows.map(hourlyPairFromRow);
+  }
+
+  async loadDailyGradingWindow(stationId: string, from: string, to: string): Promise<DailyGradingRow[]> {
+    const rows = await this.#sql<DailyGradingRowRecord[]>`
+      select c.station_id, c.target_date::text, c.cohort, c.captured_at::text, c.providers, c.frozen_blend,
+        o.date::text as observation_date, o.observed_mm, o.observed_at::text as observation_observed_at, o.source
+      from performance_captures c
+      left join performance_observations o
+        on o.station_id = c.station_id and o.date = c.target_date
+      where c.station_id = ${stationId} and c.cohort = '18'
+        and c.target_date >= ${from} and c.target_date <= ${to}
+      order by c.target_date
+    `;
     return rows.map((row) => ({
       capture: {
         stationId: row.station_id,
         targetDate: row.target_date,
+        cohort: row.cohort,
         capturedAt: isoTimestamp(row.captured_at),
-        windowStartHour: row.window_start_hour,
         providers: row.providers,
-        equalProbability: row.equal_probability,
+        frozenBlend: row.frozen_blend,
       },
-      observation: {
-        stationId: row.station_id,
-        date: row.target_date,
-        hours: row.hours,
-        observedAt: isoTimestamp(row.observed_at),
-        source: row.source,
-      },
+      observation: row.observation_date === null
+        ? null
+        : {
+            stationId: row.station_id,
+            date: row.observation_date,
+            observedMm: Number(row.observed_mm),
+            observedAt: isoTimestamp(row.observation_observed_at!),
+            source: row.source!,
+          },
     }));
   }
 
