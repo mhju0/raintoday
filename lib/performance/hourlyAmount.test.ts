@@ -90,8 +90,8 @@ test("blocks keep only those every scored provider and the station fill complete
     capture: capture([
       // Open-Meteo stamps the hour ending: stamps 10–12 cover hours 9–11.
       forecast("open-meteo", { 10: 1, 11: 1, 12: 1, 13: 0, 14: 0, 15: 0 }),
-      // Visual Crossing documents nothing; assumed hour-starting here.
-      forecast("visual-crossing", { 9: 2, 10: 2, 11: 2, 12: 0, 13: 0 }),
+      // Visual Crossing is hour-ending too since 2.9.0.
+      forecast("visual-crossing", { 10: 2, 11: 2, 12: 2, 13: 0, 14: 0 }),
     ]),
     observation: observation([]),
   };

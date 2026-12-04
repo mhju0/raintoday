@@ -5,13 +5,13 @@ export const HOUR_MS = 3_600_000;
 const KST_OFFSET = 9 * HOUR_MS;
 const BLOCK_MS = 3 * HOUR_MS;
 
-// The three confirmed accumulations end at the published timestamp. Native
-// metrics keep that timestamp but have no confirmed one-hour interval.
+// Every stamp names the hour that ends at it (DECISIONS 2026-12-04: WeatherAPI and
+// Visual Crossing were undocumented and fit hour-ending better on stored data).
 export const HOURLY_ALIGNMENT = {
   "open-meteo": { chance: true, amount: true },
   kma: { chance: true, amount: true },
-  "weather-api": { chance: false, amount: false },
-  "visual-crossing": { chance: false, amount: true },
+  "weather-api": { chance: true, amount: true },
+  "visual-crossing": { chance: true, amount: true },
 } as const;
 
 export type HourlyProviderId = keyof typeof HOURLY_ALIGNMENT;

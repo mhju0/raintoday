@@ -18,12 +18,16 @@ import type {
 export type HourStamp = "ending" | "starting";
 
 /**
- * Stamp conventions the providers document. WeatherAPI and Visual Crossing say
- * nothing, so a report scores them under both conventions (DECISIONS 2026-10-28).
+ * The stamp convention each provider is read under. WeatherAPI and Visual Crossing
+ * document none; both fit hour-ending better on 2026-10-19 to 2026-12-02 data
+ * (Brier 0.0601 against 0.0627 and 0.0592 against 0.0665), so hour-ending is their
+ * rule (DECISIONS 2026-12-04). Grading and serving read every provider through this.
  */
 export const DOCUMENTED_HOUR_STAMPS: Partial<Record<PrecipProviderId, HourStamp>> = {
   "open-meteo": "ending",
   kma: "ending",
+  "weather-api": "ending",
+  "visual-crossing": "ending",
   "pirate-weather": "starting",
 };
 
