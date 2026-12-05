@@ -51,7 +51,9 @@ Open `http://localhost:3100` at desktop and 390px mobile widths. Check:
   address wins over the remembered place. Back restores the right place.
 - GPS requests permission only after a click. The address bar never contains device coordinates.
 - The three-hour gauges respond to arrow keys, Home and End; a tap opens the per-service comparison.
-- The 성적표 page prints its "기준 · 최근 30일" date, and shows no ranking while the record is short.
+- The 성적표 page prints its "기준 · 최근 30일" date and station, and shows no ranking while the record is short.
+- 채점 방식 (`/grades/method`) opens from the 성적표 with the same place, shows the sample counts and
+  period, and Back returns without a new request, including after 현재 위치 사용.
 - `/behind-the-data` redirects permanently to `/grades`.
 - Light and dark follow the device; there is no toggle. With reduced motion the water is a still frame.
 - Browser console has no hydration or runtime errors.
@@ -67,6 +69,8 @@ npm run test:browser
 
 It checks the landing page, URL-over-remembered-place precedence, the answer and gauge
 comparison, keyboard block navigation, the leader badge's gating, thin-evidence 성적표,
+the 성적표 tables' shared column edges (1440, 768, 390 and 320 px at 200% text) and exact
+rank/tie/no-score states, the 채점 방식 page's navigation, direct visits and device-location privacy,
 API error states, the `/behind-the-data` redirect, metadata, reduced motion, and the absence
 of horizontal overflow at 320 px (also at 200% text) through 1440 px. It runs against the last `npm run build`,
 so rebuild after changing CSS or components. CI installs only Chromium's headless shell

@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { LocalForecastView } from "@/lib/localForecastView";
 import {
   readStoredLocation,
@@ -139,12 +140,40 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
   const lastEntry = useRef<ForecastEntry | null>(null);
   const chooseRef = useRef<((intent: ForecastIntent) => void) | null>(null);
   const now = useClock(session.kind === "ready");
+  const pathname = usePathname();
 
-  function cancelRequest() {
+  // A link between pages (예보, 성적표, 채점 방식) is a Next navigation: its history
+  // entry carries no forecast id, so Back would re-resolve the address and lose a
+  // device fix, which the address never holds. Stamp the shown forecast onto it.
+  useEffect(() => {
+    const entry = lastEntry.current;
+    if (session.kind !== "ready" || !entry) return;
+    const state = window.history.state;
+    if (state?.raintodayView) return;
+    window.history.replaceState({ ...state, raintodayView: "forecast", forecastEntry: entry.id }, "", window.location.href);
+  }, [pathname, session]);
+
+  const cancelRequest = useCallback(() => {
     generation.current += 1;
     pending.current?.abort();
     pending.current = null;
-  }
+  }, []);
+
+  const enterChooser = useCallback(() => {
+    cancelRequest();
+    setNotice(null);
+    setRefreshFailed(false);
+    setHasPrevious(lastEntry.current !== null);
+    setSession({ kind: "idle" });
+  }, [cancelRequest]);
+
+  // Handle the chooser link once Next commits its exact URL. Named places still win on Back.
+  useEffect(() => {
+    if (pathname === "/" && window.location.search === "?choose=1") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Synchronize the retained session with the committed browser route.
+      enterChooser();
+    }
+  }, [pathname, enterChooser]);
 
   function showEntry(entry: ForecastEntry) {
     lastEntry.current = entry;
@@ -242,16 +271,12 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
       cancelRequest();
       window.removeEventListener("popstate", onPopState);
     };
-  }, []);
+  }, [cancelRequest]);
 
   function showChooser() {
-    cancelRequest();
     const entry = lastEntry.current;
     writeForecastHistory({ raintodayView: "chooser", forecastReturn: entry?.id }, "/?choose=1", false);
-    setNotice(null);
-    setRefreshFailed(false);
-    setHasPrevious(entry !== null);
-    setSession({ kind: "idle" });
+    enterChooser();
   }
 
   function goBack() {

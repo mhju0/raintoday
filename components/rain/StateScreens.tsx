@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useForecastSession } from "./ForecastSession";
 import { useWaterScene } from "./RainShell";
 
@@ -39,6 +40,9 @@ export function LoadingScreen({ label }: { label: string }) {
 
 export function ErrorScreen({ error, canRetry }: { error: "out-of-area" | "busy" | "failed"; canRetry: boolean }) {
   const { hasPrevious, goBack, retry, showChooser } = useForecastSession();
+  const pathname = usePathname();
+  const chooserClass = canRetry ? "btn2" : "btn2 primary";
+  const chooserLabel = canRetry ? "다른 지역 보기" : "지역 다시 고르기";
   const copy = {
     "out-of-area": {
       heading: "이 위치는 서비스 지역 밖이에요",
@@ -58,9 +62,11 @@ export function ErrorScreen({ error, canRetry }: { error: "out-of-area" | "busy"
       <p className="words">{copy.body}</p>
       <div className="actions">
         {canRetry && <button type="button" className="btn2 primary" onClick={retry}>다시 시도</button>}
-        <button type="button" className={canRetry ? "btn2" : "btn2 primary"} onClick={showChooser}>
-          {canRetry ? "다른 지역 보기" : "지역 다시 고르기"}
-        </button>
+        {pathname && pathname !== "/" ? (
+          <Link className={chooserClass} href="/?choose=1">{chooserLabel}</Link>
+        ) : (
+          <button type="button" className={chooserClass} onClick={showChooser}>{chooserLabel}</button>
+        )}
         {hasPrevious && <button type="button" className="btn2" onClick={goBack}>이전 예보로 돌아가기</button>}
       </div>
     </StateScreen>

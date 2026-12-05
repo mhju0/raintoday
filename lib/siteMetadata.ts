@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 export const SITE_ORIGIN = "https://raintoday.vercel.app";
 export const isPublicDeployment = process.env.VERCEL_ENV === "production";
 
-export function pageMetadata(path: "/" | "/grades", title: string, description: string): Metadata {
+export function pageMetadata(path: "/" | "/grades" | "/grades/method", title: string, description: string): Metadata {
   // The root image file supplies home metadata. Explicitly reuse that image on
-  // the 성적표 because its own Open Graph object replaces the inherited one.
-  const recordImage = path === "/grades" ? { images: "/opengraph-image" } : {};
+  // the 성적표 pages because their own Open Graph object replaces the inherited one.
+  const recordImage = path !== "/" ? { images: "/opengraph-image" } : {};
   return {
     title,
     description,

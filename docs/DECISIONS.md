@@ -1832,3 +1832,46 @@ once per block. On phones that fit eight columns (384–480px) the label is .72r
 slightly tighter tracking, which leaves about 2–3px between neighbouring labels at 384px;
 narrower phones use the two-row layout and a larger label.
 
+
+## 2026-12-05 — The 성적표 reads as a table; the method gets its own page (3.1.0)
+
+**Decision.** The owner approved a presentation-only redesign of the 성적표 and chose
+antislop during implementation (audit: `docs/audits/ui/audit-010-2026-12-05.md`).
+No grade, sample, gate, weight, provider, capture or forecast rule changed.
+
+- **One column template for both score tables.** Rank, service, a bar filled to the score,
+  비 올 때 맞힘, 안 올 때 빗나감 and the score each have their own column, in rem, so they
+  line up within a table and between 하루 and 3시간. Rows sit directly on the sheet, at
+  the same inset as the section heading and its note. Narrow containers move the rates
+  under the bar, and the narrowest put the name on its own line. Names wrap at a word
+  break, never mid-word, and are never cut off.
+- **Ranks are printed exactly as the server sends them** (competition ranking, so 1, 2, 2, 4).
+  A row without a score keeps its rank and score slots: the score slot prints "—", and the row
+  says why, for example "시간대별로 견줄 기록이 없어요" (no comparable records) or "N일 기록 ·
+  다른 곳과 같은 기간으로 견주지 못해 순위에서 빠졌어요" (scored on its own days but
+  left out of the matched set). The tie and thin-evidence notes stay under the table. The
+  sample-count sentences move to the method page.
+- **채점 방식 at `/grades/method`.** It gives the sample counts (units, wet units and, for
+  blocks, days), the comparison period as dates, the gate, the tie rule, illustrative examples
+  marked 예시, and a `<details>` with the score's construction, the block rules and the
+  observation-fault rule. The 성적표 links to it once, and its links carry `placeQuery`,
+  which is empty for a device fix. It reuses the session. A direct visit reads the address,
+  then the remembered place, and with neither it explains the method without counts. Loading
+  and errors use the shared state screens. The page is not added to the sitemap.
+- **Influence copy.** The learned mode now says the weights follow the station's recent
+  record and are computed apart from the 성적표, so the order of the ranks and of the
+  weights can differ. Seed mode keeps its own wording and is never described as learned
+  weighting. Both pages say that only tomorrow's daily forecast is weighted, and that
+  today's forecast and the 3-hour blocks use every service equally. Grades never set the
+  weights, as before.
+- **지난 7일 is one row per day.** Each row has a real date (`<time>`), the forecast chance
+  on a 0–100 bar with the 35% line dashed, what was observed, and the result as ✓ 맞았어요,
+  ✕ 빗나갔어요 or 견줄 수 없어요. A missing forecast prints "—" and 예보 기록 없음, never an
+  empty bar. A missing observation prints 관측 기록 없음.
+- **History entries from page links carry the shown forecast's id**, so Back between
+  예보, 성적표 and 채점 방식 returns to the same forecast without a new request. Before
+  this, a device-location visitor who went 성적표 → 예보 → Back saw the "pick a place"
+  screen, because the address never holds a device fix.
+
+Per the release rules a new page is a minor version, 3.1.0. ADR 0012's "three pages"
+gains a fourth, a detail page behind the 성적표.

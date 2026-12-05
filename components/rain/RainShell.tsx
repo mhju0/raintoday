@@ -31,7 +31,7 @@ function Header() {
       <Link className="brand" href="/">오늘비</Link>
       <nav aria-label="주요 메뉴">
         <Link href={`/${query}`} aria-current={pathname === "/" ? "page" : undefined}>예보</Link>
-        <Link href={`/grades${query}`} aria-current={pathname === "/grades" ? "page" : undefined}>성적표</Link>
+        <Link href={`/grades${query}`} aria-current={pathname === "/grades" || pathname === "/grades/method" ? "page" : undefined}>성적표</Link>
       </nav>
     </header>
   );
@@ -58,7 +58,7 @@ function FocusOnArrival() {
     const id =
       session.kind === "loading" ? "forecast-cancel"
       : session.kind === "error" ? "forecast-error"
-      : session.kind === "ready" ? (pathname === "/grades" ? "grades-heading" : "forecast-heading")
+      : session.kind === "ready" ? (pathname === "/grades" ? "grades-heading" : pathname === "/grades/method" ? "method-heading" : "forecast-heading")
       : null;
     if (id) document.getElementById(id)?.focus({ preventScroll: true });
   }, [session.kind, pathname]);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { JSDOM } from "jsdom";
 import type { LocalForecastView } from "../../lib/localForecastView.ts";
-import { FIXED_NOW, SEOUL_QUERY, readyGrades, searchCandidate, seoulForecast, thinGrades } from "../../tests/browser/fixtures/answer.ts";
+import { FIXED_NOW, SEOUL_QUERY, readyGrades, searchCandidate, seoulForecast, thinGrades, tiedGrades } from "../../tests/browser/fixtures/answer.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
 test.after(() => dom.window.close());
@@ -27,6 +27,7 @@ const { createRoot } = await import("react-dom/client");
 const { ForecastSessionProvider } = await import("./ForecastSession.tsx");
 const { HomeView } = await import("./HomeView.tsx");
 const { GradesPage } = await import("./GradesPage.tsx");
+const { MethodPage } = await import("./MethodPage.tsx");
 const { EXAMPLE_FORECAST_LOCATIONS } = await import("../../lib/exampleLocations.ts");
 const { STORED_LOCATION_KEY } = await import("../../lib/ui/place.ts");
 
@@ -51,7 +52,7 @@ async function flush() {
 async function mount(options: {
   path?: string;
   stored?: object | null;
-  page?: "home" | "grades";
+  page?: "home" | "grades" | "method";
   respond?: Responder;
   search?: (query: string) => Response;
 }): Promise<Harness> {
@@ -75,7 +76,7 @@ async function mount(options: {
   const root = createRoot(container);
   await act(async () => {
     root.render(
-      <ForecastSessionProvider>{options.page === "grades" ? <GradesPage /> : <HomeView />}</ForecastSessionProvider>,
+      <ForecastSessionProvider>{options.page === "grades" ? <GradesPage /> : options.page === "method" ? <MethodPage /> : <HomeView />}</ForecastSessionProvider>,
     );
   });
   await flush();
@@ -387,21 +388,135 @@ test("a service that has gone quiet is named on the page rather than hidden", as
   await app.unmount();
 });
 
-test("the 성적표 prints its date and window, ranks, and defines the score", async () => {
+test("the 성적표 prints its date and window, ranks, defines the rates and links to the 채점 방식", async () => {
   const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades" });
   assert.match(app.text(), /2026년 12월 4일 기준 · 최근 30일/);
+  assert.match(app.text(), /서울 관측소/, "the station stays on the main page");
   assert.match(app.text(), /1위\s*Open-Meteo/);
   assert.match(app.text(), /91점/);
   assert.match(app.text(), /비 올 때 맞힘\s\d+%/, "the high-is-good rate is labelled plainly");
   assert.match(app.text(), /안 올 때 빗나감\s\d+%/, "the low-is-good rate is labelled plainly");
-  assert.match(app.text(), /채점은 이렇게 해요/);
-  assert.match(app.text(), /0점은 .*평소 비가 오는 정도만 알고 찍은 것과 다르지 않다/);
+  const method = app.container.querySelector<HTMLAnchorElement>('a[href^="/grades/method"]');
+  assert.ok(method, "one link leads to the 채점 방식");
+  assert.equal(method.textContent, "채점 방식");
+  assert.equal(new URL(method.href, "http://localhost").pathname, "/grades/method");
+  assert.deepEqual([...new URL(method.href, "http://localhost").searchParams], [...new URLSearchParams(SEOUL_QUERY)]);
+  assert.doesNotMatch(app.text(), /같은 \d+일을 놓고 견줬어요/, "sample counts moved to the 채점 방식");
+  assert.equal(app.container.querySelectorAll(".said li").length, 7);
+  assert.match(app.text(), /빗나갔어요/, "a wrong call is said plainly");
+  assert.match(app.text(), /11월 28일/, "the 7-day rows carry a real date");
+  await app.unmount();
+});
+
+test("ranks print as the server gave them: a shared second place, and a provider with no 3-hour record has no score", async () => {
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: tiedGrades })) });
+  const rows = (table: string) => [...app.container.querySelectorAll(`section[aria-labelledby=${table}] .rank li`)].map((row) => ({
+    rank: row.querySelector(".gr-rk")?.textContent,
+    name: row.querySelector(".gr-nm")?.textContent,
+    score: row.querySelector(".sc, .gr-empty")?.textContent,
+  }));
+  assert.deepEqual(rows("g-daily"), [
+    { rank: "1위", name: "WeatherAPI", score: "72점" },
+    { rank: "2위", name: "Open-Meteo", score: "68점" },
+    { rank: "2위", name: "Visual Crossing", score: "68점" },
+    { rank: "4위", name: "기상청", score: "61점" },
+    { rank: "5위", name: "Pirate Weather", score: "55점" },
+  ]);
+  const hourly = rows("g-hourly");
+  assert.deepEqual(hourly.at(-1), { rank: "", name: "Pirate Weather", score: "—점수 없음" });
+  assert.match(app.text(), /Pirate Weather시간대별로 견줄 기록이 없어요/);
+  assert.doesNotMatch(app.text(), /기록 없음(?!.)/, "no bare 기록 없음");
+  assert.doesNotMatch(app.text(), /Pirate Weather[^가-힣]*0점/, "no made-up zero");
+  // Unknown days stay unknown.
+  assert.match(app.text(), /예보 기록 없음/);
+  assert.match(app.text(), /관측 기록 없음/);
+  assert.equal((app.text().match(/견줄 수 없어요/g) ?? []).length, 2);
+  await app.unmount();
+});
+
+test("a real tie keeps competition ranks and says no single leader is named", async () => {
+  const daily = {
+    ...readyGrades.daily!,
+    status: "tie" as const,
+    rows: readyGrades.daily!.rows.map((row, index) => ({ ...row, score: [90, 90, 86, 83, 79][index], rank: [1, 1, 3, 4, 5][index] })),
+  };
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: { ...readyGrades, daily, leader: null } })) });
+  const ranks = [...app.container.querySelectorAll("section[aria-labelledby=g-daily] .gr-rk")].map((node) => node.textContent);
+  assert.deepEqual(ranks, ["1위", "1위", "3위", "4위", "5위"]);
+  assert.match(app.text(), /점수가 같은 곳이 있어서 한 곳만 꼽지 않아요/);
+  await app.unmount();
+});
+
+test("the 채점 방식 explains the score, the gate and the sample behind this place's tables", async () => {
+  const app = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method" });
+  assert.match(app.text(), /채점 방식/);
+  assert.match(app.text(), /2026년 12월 4일 기준 · 최근 30일/);
+  assert.match(app.text(), /11월 5일부터 12월 4일까지/, "the comparison period is a real date range");
+  assert.match(app.text(), /견준 날30일/);
+  assert.match(app.text(), /그중 비 온 날9일/);
+  assert.match(app.text(), /견준 칸240칸/);
+  assert.match(app.text(), /그중 비 온 칸31칸/);
+  assert.match(app.text(), /0점은 .*평소 비가 오는 정도만 알고/);
   assert.match(app.text(), /100점은 완벽하게 맞혔다/);
   assert.match(app.text(), /최근 30일/);
   assert.match(app.text(), /16일 이상/);
   assert.match(app.text(), /비 온 날이 3일 이상 있어야 순위를 정해요/);
-  assert.equal(app.container.querySelectorAll(".said li").length, 7);
-  assert.match(app.text(), /빗나갔어요/, "a wrong call is said plainly");
+  assert.match(app.text(), /예시/, "illustrative numbers are marked as examples");
+  assert.match(app.text(), /오늘비 답의 비중을 이 점수로 정하지는 않아요/, "grades never set the weights");
+  assert.match(app.text(), /오늘과 내일의 하루 예보는\s*다섯 곳을 똑같이 반영해요/, "equal mode says so");
+  const back = app.container.querySelector<HTMLAnchorElement>(".m-back a");
+  assert.equal(new URL(back!.href, "http://localhost").pathname, "/grades");
+  assert.deepEqual([...new URL(back!.href, "http://localhost").searchParams], [...new URLSearchParams(SEOUL_QUERY)]);
+  await app.unmount();
+});
+
+test("the 채점 방식 with learned weights says only tomorrow is weighted", async () => {
+  const app = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method", respond: () => json(seoulForecast({ blendMode: "learned" })) });
+  assert.match(app.text(), /내일 하루 예보는 이 관측소의 최근 기록에 따라 비중을 달리해요/);
+  assert.match(app.text(), /오늘 하루 예보는 다섯 곳을 똑같이 반영해요/);
+  await app.unmount();
+});
+
+test("seed weighting is never described as learned on the 채점 방식", async () => {
+  const app = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method", respond: () => json(seoulForecast({ blendMode: "seed" })) });
+  assert.match(app.text(), /지난 모델 기록을 일부 참고해 비중을 정해요/);
+  assert.doesNotMatch(app.text(), /최근 기록에 따라 비중을 달리해요/);
+  await app.unmount();
+});
+
+test("a provider scored outside the matched set keeps its record and gets no rank or score", async () => {
+  const daily = {
+    ...readyGrades.daily!,
+    rows: [...readyGrades.daily!.rows.slice(0, 4), { ...readyGrades.daily!.rows[4], state: "unmatched" as const, score: null, rank: null, caughtPct: null, needlessPct: null, units: 12 }],
+  };
+  const app = await mount({ path: `/grades${SEOUL_QUERY}`, page: "grades", respond: () => json(seoulForecast({ grades: { ...readyGrades, daily } })) });
+  const last = app.container.querySelector("section[aria-labelledby=g-daily] .rank li:last-child")!;
+  assert.match(last.textContent ?? "", /WeatherAPI12일 기록 · 다른 곳과 같은 기간으로 견주지 못해 순위에서 빠졌어요/);
+  assert.equal(last.querySelector(".gr-rk")?.textContent, "");
+  assert.equal(last.querySelector(".sc"), null);
+  assert.doesNotMatch(last.textContent ?? "", /없어요/);
+  await app.unmount();
+});
+
+test("the 채점 방식 with thin, missing or unreadable records says so and never prints zeros", async () => {
+  const thin = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method", respond: () => json(seoulForecast({ grades: thinGrades })) });
+  assert.match(thin.text(), /견준 날9일/);
+  assert.match(thin.text(), /기록이 모자라서 아직 순위를 매기지 않았어요/);
+  assert.match(thin.text(), /아직 맞춰 볼 기록이 없어요/, "the absent 3-hour table is not a count of zero");
+  assert.doesNotMatch(thin.text(), /견준 칸0칸/);
+  await thin.unmount();
+  const unavailable = { ...thinGrades, status: "unavailable" as const, asOf: null, daily: null, hourly: null, recentDays: [] };
+  const broken = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method", respond: () => json(seoulForecast({ grades: unavailable })) });
+  assert.match(broken.text(), /기록을 지금 불러오지 못했어요/);
+  assert.doesNotMatch(broken.text(), /견준 날\d/);
+  await broken.unmount();
+});
+
+test("the 채점 방식 with no place chosen still explains the method without asking the server", async () => {
+  const app = await mount({ path: "/grades/method", page: "method" });
+  assert.match(app.text(), /지역을 고르면 그 지역에서 견준 날 수를 함께 보여드려요/);
+  assert.match(app.text(), /16일 이상/);
+  assert.equal(app.forecastBodies.length, 0);
   await app.unmount();
 });
 
@@ -413,7 +528,7 @@ test("with thin evidence the 성적표 shows no ranking and no score, and says s
   assert.equal(app.container.querySelectorAll(".sc").length, 0);
   assert.match(app.text(), /9일 기록/);
   assert.match(app.text(), /기록이 짧거나 비 온 날이 적어서/);
-  assert.match(app.text(), /채점은 이렇게 해요/, "the method is still explained");
+  assert.ok(app.container.querySelector('a[href^="/grades/method"]'), "the method is still one tap away");
   await app.unmount();
 });
 
