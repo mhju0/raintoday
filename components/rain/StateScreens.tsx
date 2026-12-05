@@ -6,15 +6,16 @@ import { useForecastSession } from "./ForecastSession";
 import { useWaterScene } from "./RainShell";
 
 /** A calm full-width head on the water strip, shared by the loading and error states. */
-function StateScreen({ place, heading, headingId, children }: {
+function StateScreen({ place, heading, headingId, loading, children }: {
   place?: string;
   heading: string;
   headingId?: string;
+  loading?: boolean;
   children: React.ReactNode;
 }) {
   useWaterScene({ mode: "strip", percent: null, demo: false });
   return (
-    <div className="strip">
+    <div className={loading ? "strip loading-state" : "strip"}>
       <div className="wrap pagehead state">
         {place && <p className="loc">{place}</p>}
         <h1 className="state-h" id={headingId} tabIndex={-1}>{heading}</h1>
@@ -27,7 +28,7 @@ function StateScreen({ place, heading, headingId, children }: {
 export function LoadingScreen({ label }: { label: string }) {
   const { hasPrevious, goBack } = useForecastSession();
   return (
-    <StateScreen place={label} heading="예보를 불러오는 중이에요">
+    <StateScreen place={label} heading="예보를 불러오는 중이에요" loading>
       <p className="words">다섯 곳의 예보를 모으고 있어요. 응답하지 않는 곳은 비교에서 빠져요.</p>
       <div className="actions">
         <button type="button" className="btn2" id="forecast-cancel" onClick={goBack}>

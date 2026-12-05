@@ -338,6 +338,24 @@ footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1
 .state-h{font-size:clamp(1.7rem,4.2vw,2.8rem);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin-top:.4rem;max-width:22em}
 .state .words{margin-top:.6rem;font-size:1.1rem;font-weight:600;max-width:34em}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.25rem}
+
+/* Let the actual header size determine the space available to the loading screen. */
+.app:has(.loading-state){display:grid;grid-template-rows:auto 1fr}
+.app:has(.loading-state)>.top{width:100%}
+.app:has(.loading-state)>main{display:grid}
+.loading-state{
+  display:grid;
+  /* The spacer rows can shrink to zero so the message can grow and scroll. */
+  grid-template-rows:minmax(0,3fr) auto minmax(0,5fr);
+  padding-block:.5rem;
+}
+.loading-state .state{grid-row:2;width:min(100%,32rem);padding:0 clamp(16px,4vw,32px)}
+.loading-state .loc{margin-top:0}
+.loading-state .words{text-wrap:balance}
+.loading-state .btn2{max-width:100%;padding-block:.3em;text-wrap:balance}
+@media(max-width:40rem),(max-height:32rem){
+  .loading-state{grid-template-rows:minmax(0,1fr) auto minmax(0,6fr)}
+}
 a.btn2{text-decoration:none;color:var(--ink)}
 .btn2.primary{background:var(--ink);color:var(--bg);box-shadow:none}
 .btn2.primary:hover{box-shadow:0 0 0 3px var(--accent)}
