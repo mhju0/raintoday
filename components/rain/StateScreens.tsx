@@ -63,9 +63,9 @@ export function ErrorScreen({ error, canRetry }: { error: "out-of-area" | "busy"
       <div className="actions">
         {canRetry && <button type="button" className="btn2 primary" onClick={retry}>다시 시도</button>}
         {pathname && pathname !== "/" ? (
-          <Link className={chooserClass} href="/?choose=1" onNavigate={() => showChooser("link")}>{chooserLabel}</Link>
+          <Link className={chooserClass} href="/?choose=1">{chooserLabel}</Link>
         ) : (
-          <button type="button" className={chooserClass} onClick={() => showChooser()}>{chooserLabel}</button>
+          <button type="button" className={chooserClass} onClick={showChooser}>{chooserLabel}</button>
         )}
         {hasPrevious && <button type="button" className="btn2" onClick={goBack}>이전 예보로 돌아가기</button>}
       </div>

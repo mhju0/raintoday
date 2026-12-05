@@ -190,7 +190,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           <p className="words">지금은 예보를 내는 곳이 없어요. 잠시 뒤에 다시 불러와 주세요.</p>
           <div className="actions">
             <button type="button" className="btn2 primary" onClick={refresh}>다시 불러오기</button>
-            <button type="button" className="btn2" onClick={() => showChooser()}>다른 지역 보기</button>
+            <button type="button" className="btn2" onClick={showChooser}>다른 지역 보기</button>
           </div>
         </div>
       </div>
@@ -240,7 +240,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
                 </span>
               ))}
             </span>
-            <button type="button" className="linkbtn" onClick={() => showChooser()}>다른 지역 보기</button>
+            <button type="button" className="linkbtn" onClick={showChooser}>다른 지역 보기</button>
           </div>
           <div className="answer">
             {answerDays.map((entry) => {
