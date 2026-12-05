@@ -50,7 +50,7 @@ export interface SessionApi {
   refresh(): void;
   retry(): void;
   /** Go to the landing page to pick another place; the current forecast is kept for the way back. */
-  showChooser(): void;
+  showChooser(navigation?: "link"): void;
   /** Leave the landing page, a loading wait or an error for the previous forecast. */
   goBack(): void;
 }
@@ -257,10 +257,12 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  function showChooser() {
+  function showChooser(navigation?: "link") {
     cancelRequest();
     const entry = lastEntry.current;
-    writeForecastHistory({ raintodayView: "chooser", forecastReturn: entry?.id }, "/?choose=1", false);
+    if (navigation !== "link") {
+      writeForecastHistory({ raintodayView: "chooser", forecastReturn: entry?.id }, "/?choose=1", false);
+    }
     setNotice(null);
     setRefreshFailed(false);
     setHasPrevious(entry !== null);

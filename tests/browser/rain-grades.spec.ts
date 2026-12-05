@@ -168,7 +168,7 @@ test("a direct visit to the 채점 방식 loads the place in the address, or exp
   await page.route("**/api/local-forecast", (route) => route.fulfill({ status: 503, json: { error: "x" } }));
   await page.goto(`/grades/method${SEOUL_QUERY}`);
   await expect(page.getByText("예보를 불러오지 못했어요").first()).toBeVisible();
-  await page.getByRole("button", { name: "다른 지역 보기" }).click();
+  await page.getByRole("link", { name: "다른 지역 보기" }).click();
   await expect(page).toHaveURL(/\/\?choose=1$/);
   await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
 });
@@ -180,6 +180,7 @@ test("a device location never reaches the address or a link on the way to the �
   const bodies: Array<{ latitude: number }> = [];
   await page.route("**/api/local-forecast", (route) => {
     bodies.push(route.request().postDataJSON());
+    if (bodies.length > 1) return route.fulfill({ status: 503, json: { error: "x" } });
     return route.fulfill({ json: seoulForecast({ grades: tiedGrades, locationName: "현재 위치" }) });
   });
   await page.goto("/");
@@ -205,6 +206,18 @@ test("a device location never reaches the address or a link on the way to the �
   await page.goBack();
   await expect(page.locator("#forecast-heading")).toBeVisible();
   expect(bodies).toHaveLength(1);
+
+  await page.getByRole("button", { name: "다른 지역 보기" }).click();
+  await page.getByRole("button", { name: "서울", exact: true }).click();
+  await expect(page.locator("#forecast-error")).toBeVisible();
+  await page.getByRole("link", { name: "성적표", exact: true }).click();
+  await expect(page).toHaveURL(/\/grades$/);
+  await page.getByRole("link", { name: "다른 지역 보기" }).click();
+  await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
+  await page.getByRole("button", { name: "이전 예보로 돌아가기" }).click();
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  expect(bodies).toHaveLength(2);
 });
 
 test("with thin evidence the 성적표 ranks nobody and says it is still collecting", async ({ page }) => {
