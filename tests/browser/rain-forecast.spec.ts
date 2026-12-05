@@ -30,6 +30,88 @@ test("a first visit lands on the search page and an example chip opens its forec
   expect(bodies[0].name).toBe("부산광역시");
 });
 
+for (const previous of [false, true]) {
+  test(`the loading action stays visible and cancels ${previous ? "back to the previous forecast" : "back to the chooser"}`, async ({ page }) => {
+    const path = previous ? `/${SEOUL_QUERY}` : "/";
+    await page.setViewportSize(previous ? { width: 320, height: 960 } : { width: 1440, height: 900 });
+    if (previous) {
+      await page.addInitScript(() => {
+        document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; });
+      });
+    }
+    const bodies = await open(page, path);
+    if (previous) {
+      await expect(page.locator("#forecast-heading")).toBeVisible();
+      await page.getByRole("button", { name: "다른 지역 보기" }).last().click();
+    }
+
+    const jejuRequest = page.waitForRequest(request =>
+      request.url().endsWith("/api/local-forecast") && request.postDataJSON()?.name === "제주특별자치도 제주시",
+    );
+    const { promise: delayed, resolve: releaseForecast } = Promise.withResolvers<void>();
+    await page.route("**/api/local-forecast", async route => {
+      await delayed;
+      await route.fallback();
+    });
+
+    try {
+      await page.getByRole("button", { name: "제주", exact: true }).click();
+      const pending = await jejuRequest;
+      const cancel = page.getByRole("button", { name: previous ? "취소하고 이전 예보 보기" : "취소", exact: true });
+      await expect(cancel).toBeFocused();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(cancel).toBeInViewport({ ratio: 1 });
+      await noOverflow(page);
+
+      if (!previous) {
+        const header = (await page.getByRole("banner").boundingBox())!;
+        const location = (await page.getByText("제주특별자치도 제주시", { exact: true }).boundingBox())!;
+        const button = (await cancel.boundingBox())!;
+        const belowHeader = header.y + header.height;
+        const midpoint = (location.y + button.y + button.height) / 2;
+        expect(Math.abs((midpoint - belowHeader) / (900 - belowHeader) - 0.4)).toBeLessThan(0.05);
+        expect(location.x + location.width / 2).toBeCloseTo(720, 0);
+      }
+
+      const aborted = page.waitForEvent("requestfailed", request => request === pending);
+      await cancel.press("Enter");
+      await aborted;
+
+      if (previous) {
+        await expect(page).toHaveURL(path);
+        await expect(page.locator(".big:visible")).toHaveText("15%");
+        expect(bodies.map(body => body.name)).toEqual(["서울특별시 종로구"]);
+      } else {
+        await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
+        expect(bodies).toHaveLength(0);
+      }
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      releaseForecast();
+    }
+  });
+}
+
+test("the loading column wraps a long place name from a shared URL", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  const name = "n".repeat(80);
+  const params = new URLSearchParams(SEOUL_QUERY);
+  params.set("name", name);
+  // Keep the forecast pending so the shared-link loading state stays on screen.
+  await page.route("**/api/local-forecast", () => {});
+  await page.goto(`/?${params}`);
+  const location = page.locator(".loading-state .loc");
+  await expect(location).toHaveText(name);
+  await page.evaluate(() => document.fonts.ready);
+  await noOverflow(page);
+  const fitsColumn = await location.evaluate((label) => {
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    return text.getBoundingClientRect().right <= label.getBoundingClientRect().right;
+  });
+  expect(fitsColumn).toBe(true);
+});
+
 test("a place in the address wins over the remembered place, and a returning visitor opens at the remembered one", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("raintoday.last-location.v1", JSON.stringify({
