@@ -28,7 +28,7 @@ function unitWord(unit: GradeTable["unit"]): string {
 
 /** Why a row has no score, in words. Never a zero, never "dry". */
 function unscoredNote(row: GradeRow, table: GradeTable, graded: boolean): string {
-  if (row.units === 0) return table.unit === "day" ? "하루 예보 기록이 없어요" : "시간대별 예보 기록이 없어요";
+  if (row.units === 0) return table.unit === "day" ? "하루 단위로 견줄 기록이 없어요" : "시간대별로 견줄 기록이 없어요";
   const record = `${row.units}${unitWord(table.unit)} 기록`;
   // Scored on its own days, but not on the days the others were compared on.
   return graded ? `${record} · 다른 곳과 같은 기간으로 견주지 못해 순위에서 빠졌어요` : record;
@@ -114,13 +114,14 @@ function Influence({ forecast }: { forecast: LocalForecastView }) {
       </ul>
       <div className="legend">
         {forecast.blendMode === "equal" ? (
-          <p><span className="ln">내일 예보도, 오늘 예보와 3시간 단위 예보도</span> <span className="ln">{count}을 똑같이 반영해요.</span></p>
+          <p><span className="ln">오늘과 내일의 하루 예보는</span> <span className="ln">{count}을 똑같이 반영해요.</span></p>
         ) : (
           <>
-            <p><span className="ln">이 비중은 내일 하루 예보에만 써요.</span> <span className="ln">오늘 예보와 3시간 단위 예보는 {count}을 똑같이 반영해요.</span></p>
+            <p><span className="ln">이 비중은 내일 하루 예보에만 써요.</span> <span className="ln">오늘 하루 예보는 {count}을 똑같이 반영해요.</span></p>
             <p><span className="ln">성적표 점수와는 따로 계산해서,</span> <span className="ln">순위와 비중의 순서가 다를 수 있어요.</span></p>
           </>
         )}
+        <p>3시간 단위 예보는 그 시간의 확률을 알려 준 곳끼리 평균을 내요.</p>
       </div>
     </section>
   );

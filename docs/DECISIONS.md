@@ -1847,7 +1847,7 @@ No grade, sample, gate, weight, provider, capture or forecast rule changed.
   break, never mid-word, and are never cut off.
 - **Ranks are printed exactly as the server sends them** (competition ranking, so 1, 2, 2, 4).
   A row without a score keeps its rank and score slots: the score slot prints "—", and the row
-  says why, for example "시간대별 예보 기록이 없어요" (no records at all) or "N일 기록 ·
+  says why, for example "시간대별로 견줄 기록이 없어요" (no comparable records) or "N일 기록 ·
   다른 곳과 같은 기간으로 견주지 못해 순위에서 빠졌어요" (scored on its own days but
   left out of the matched set). The tie and thin-evidence notes stay under the table. The
   sample-count sentences move to the method page.

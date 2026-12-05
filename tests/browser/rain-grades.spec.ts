@@ -117,7 +117,7 @@ test("tied, missing and unknown states print exactly what the server sent", asyn
     "비 올 때 맞힘\u00a050%", "안 올 때 빗나감\u00a018%",
   ]);
   const pirate = page.locator("section[aria-labelledby=g-hourly] .rank li").last();
-  await expect(pirate).toContainText("시간대별 예보 기록이 없어요");
+  await expect(pirate).toContainText("시간대별로 견줄 기록이 없어요");
   await expect(pirate.locator(".sc, .pool")).toHaveCount(0);
   await expect(pirate.locator(".gr-empty")).toHaveText("—점수 없음");
   const recent = page.locator(".said li");
@@ -168,6 +168,9 @@ test("a direct visit to the 채점 방식 loads the place in the address, or exp
   await page.route("**/api/local-forecast", (route) => route.fulfill({ status: 503, json: { error: "x" } }));
   await page.goto(`/grades/method${SEOUL_QUERY}`);
   await expect(page.getByText("예보를 불러오지 못했어요").first()).toBeVisible();
+  await page.getByRole("button", { name: "다른 지역 보기" }).click();
+  await expect(page).toHaveURL(/\/\?choose=1$/);
+  await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
 });
 
 test("a device location never reaches the address or a link on the way to the 채점 방식", async ({ page, context }) => {

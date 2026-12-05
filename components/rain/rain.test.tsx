@@ -424,7 +424,7 @@ test("ranks print as the server gave them: a shared second place, and a provider
   ]);
   const hourly = rows("g-hourly");
   assert.deepEqual(hourly.at(-1), { rank: "", name: "Pirate Weather", score: "—점수 없음" });
-  assert.match(app.text(), /Pirate Weather시간대별 예보 기록이 없어요/);
+  assert.match(app.text(), /Pirate Weather시간대별로 견줄 기록이 없어요/);
   assert.doesNotMatch(app.text(), /기록 없음(?!.)/, "no bare 기록 없음");
   assert.doesNotMatch(app.text(), /Pirate Weather[^가-힣]*0점/, "no made-up zero");
   // Unknown days stay unknown.
@@ -463,7 +463,7 @@ test("the 채점 방식 explains the score, the gate and the sample behind this 
   assert.match(app.text(), /비 온 날이 3일 이상 있어야 순위를 정해요/);
   assert.match(app.text(), /예시/, "illustrative numbers are marked as examples");
   assert.match(app.text(), /오늘비 답의 비중을 이 점수로 정하지는 않아요/, "grades never set the weights");
-  assert.match(app.text(), /오늘 예보와 3시간 단위 예보도\s*다섯 곳을 똑같이 반영해요/, "equal mode says so");
+  assert.match(app.text(), /오늘과 내일의 하루 예보는\s*다섯 곳을 똑같이 반영해요/, "equal mode says so");
   const back = app.container.querySelector<HTMLAnchorElement>(".m-back a");
   assert.equal(new URL(back!.href, "http://localhost").pathname, "/grades");
   assert.deepEqual([...new URL(back!.href, "http://localhost").searchParams], [...new URLSearchParams(SEOUL_QUERY)]);
@@ -473,7 +473,7 @@ test("the 채점 방식 explains the score, the gate and the sample behind this 
 test("the 채점 방식 with learned weights says only tomorrow is weighted", async () => {
   const app = await mount({ path: `/grades/method${SEOUL_QUERY}`, page: "method", respond: () => json(seoulForecast({ blendMode: "learned" })) });
   assert.match(app.text(), /내일 하루 예보는 이 관측소의 최근 기록에 따라 비중을 달리해요/);
-  assert.match(app.text(), /오늘 예보와 3시간 단위 예보는 다섯 곳을 똑같이 반영해요/);
+  assert.match(app.text(), /오늘 하루 예보는 다섯 곳을 똑같이 반영해요/);
   await app.unmount();
 });
 

@@ -125,8 +125,8 @@ export function MethodView({ forecast, location, booting = false }: {
           <div className="sech"><h2 id="m-rule">언제 순위를 매기나요</h2></div>
           <ul className="m-list">
             <li><span className="ln">최근 {windowDays}일 기록으로 매겨요.</span>{period && <> <span className="ln">이번에는 {period}예요.</span></>}</li>
-            <li><span className="ln">순위에 드는 곳이 모두 예보를 낸 날만 놓고</span> <span className="ln">같은 관측소 기록과 견줘요.</span></li>
-            <li><span className="ln">그렇게 견준 날이 {minimum}일 이상 쌓이고, 그중 비 온 날이 {minimumWet}일 이상 있어야 순위를 정해요.</span> <span className="ln">비 안 온 날이나 칸도 하나 이상 있어야 해요.</span></li>
+            <li><span className="ln">순위에 드는 곳이 모두 예보한 같은 날이나 3시간 칸을</span> <span className="ln">같은 관측소 기록과 견줘요.</span></li>
+            <li><span className="ln">그렇게 견준 기록이 있는 날이 {minimum}일 이상 쌓이고, 그중 비 온 날이 {minimumWet}일 이상 있어야 순위를 정해요.</span> <span className="ln">비 안 온 날이나 칸도 하나 이상 있어야 해요.</span></li>
             <li><span className="ln">점수가 같으면 같은 순위를 줘요.</span> <span className="ln">그래서 1위, 2위, 2위, 4위처럼 나올 수 있어요.</span></li>
             <li>그 전에는 순위를 정하지 않고, 기록한 기간만 보여드려요.</li>
           </ul>
@@ -137,7 +137,7 @@ export function MethodView({ forecast, location, booting = false }: {
           <ul className="m-list">
             <li><span className="ln">성적표는 보여드리는 기록이에요.</span> <span className="ln">오늘비 답의 비중을 이 점수로 정하지는 않아요.</span></li>
             {blendMode === "equal" ? (
-              <li><span className="ln">지금은 내일 예보도, 오늘 예보와 3시간 단위 예보도</span> <span className="ln">{count}을 똑같이 반영해요.</span></li>
+              <li><span className="ln">지금은 오늘과 내일의 하루 예보는</span> <span className="ln">{count}을 똑같이 반영해요.</span></li>
             ) : (
               <li>
                 <span className="ln">
@@ -145,9 +145,10 @@ export function MethodView({ forecast, location, booting = false }: {
                     ? "내일 하루 예보는 이 지역 기록이 짧아서, 지난 모델 기록을 일부 참고해 비중을 정해요."
                     : "내일 하루 예보는 이 관측소의 최근 기록에 따라 비중을 달리해요."}
                 </span>{" "}
-                <span className="ln">오늘 예보와 3시간 단위 예보는 {count}을 똑같이 반영해요.</span>
+                <span className="ln">오늘 하루 예보는 {count}을 똑같이 반영해요.</span>
               </li>
             )}
+            <li>3시간 단위 예보는 그 시간의 확률을 알려 준 곳끼리 평균을 내요.</li>
           </ul>
         </section>
 
@@ -159,7 +160,7 @@ export function MethodView({ forecast, location, booting = false }: {
               <li><span className="ln">같은 기간 비가 온 비율만 알고 매번 그 확률을 말했을 때와 견줘서,</span> <span className="ln">얼마나 나았는지를 0점에서 100점으로 바꿔요.</span></li>
               <li>비가 온다고 크게 말하고 틀릴수록 점수가 더 깎여요.</li>
               <li><span className="ln">3시간 단위는 칸 안에서 가장 높은 시간별 확률을 그 칸의 예보로 보고,</span> <span className="ln">세 시간 비를 더해 0.1mm 이상이면 비 온 칸으로 봐요.</span></li>
-              <li><span className="ln">관측소가 비워 둔 시간이 비 온 칸 바로 옆의 비 안 온 칸에 있으면,</span> <span className="ln">비가 그친 때를 알 수 없어서 그 칸은 채점에서 빼요.</span></li>
+              <li><span className="ln">같은 날 비 온 칸 옆의 비 안 온 칸에</span> <span className="ln">관측소가 알 수 없다고 표시한 시간이 있으면 그 칸은 채점에서 빼요.</span></li>
               <li><span className="ln">Pirate Weather는 시간대별 예보를 저장하지 않아서</span> <span className="ln">3시간 단위 점수가 없어요.</span></li>
               <li><span className="ln">관측 기록을 읽지 못한 날을</span> <span className="ln">비 안 온 날로 치지 않아요.</span></li>
             </ul>
