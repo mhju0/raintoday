@@ -170,6 +170,7 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
   // A page link keeps the current screen usable until Next commits the chooser route.
   useEffect(() => {
     if (pathname === "/" && new URLSearchParams(window.location.search).get("choose") === "1") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Synchronize the retained session with the committed browser route.
       enterChooser();
     }
   }, [pathname, enterChooser]);
