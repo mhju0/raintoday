@@ -156,6 +156,15 @@ test("the 채점 방식 opens from the 성적표 and Back returns, by keyboard, 
   await page.goBack();
   await expect(page.locator("#grades-heading")).toBeVisible();
   expect(asked).toHaveLength(1);
+
+  await page.goto(`/${SEOUL_QUERY}&choose=1`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.getByRole("link", { name: "성적표", exact: true }).click();
+  await expect(page.locator("#grades-heading")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/choose=1$/);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  expect(asked).toHaveLength(2);
 });
 
 test("a direct visit to the 채점 방식 loads the place in the address, or explains the method without one", async ({ page }) => {
