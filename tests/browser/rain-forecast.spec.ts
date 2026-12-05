@@ -92,6 +92,26 @@ for (const previous of [false, true]) {
   });
 }
 
+test("the loading column wraps a long place name from a shared URL", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  const name = "n".repeat(80);
+  const params = new URLSearchParams(SEOUL_QUERY);
+  params.set("name", name);
+  // Keep the forecast pending so the shared-link loading state stays on screen.
+  await page.route("**/api/local-forecast", () => {});
+  await page.goto(`/?${params}`);
+  const location = page.locator(".loading-state .loc");
+  await expect(location).toHaveText(name);
+  await page.evaluate(() => document.fonts.ready);
+  await noOverflow(page);
+  const fitsColumn = await location.evaluate((label) => {
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    return text.getBoundingClientRect().right <= label.getBoundingClientRect().right;
+  });
+  expect(fitsColumn).toBe(true);
+});
+
 test("a place in the address wins over the remembered place, and a returning visitor opens at the remembered one", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("raintoday.last-location.v1", JSON.stringify({

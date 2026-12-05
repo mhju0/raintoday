@@ -350,7 +350,7 @@ footer.foot{margin:clamp(1rem,2.5vw,1.5rem) 0 clamp(1.5rem,4vw,3rem);padding:1.1
   padding-block:.5rem;
 }
 .loading-state .state{grid-row:2;width:min(100%,32rem);padding:0 clamp(16px,4vw,32px)}
-.loading-state .loc{margin-top:0}
+.loading-state .loc{margin-top:0;overflow-wrap:anywhere}
 .loading-state .words{text-wrap:balance}
 .loading-state .btn2{max-width:100%;padding-block:.3em;text-wrap:balance}
 @media(max-width:40rem),(max-height:32rem){
