@@ -156,6 +156,53 @@ export const thinGrades: GradesView = {
   recentDays: RAIN_RECENT,
 };
 
+/**
+ * The shape of the owner's 2026-12-05 screenshot: a shared second place (1, 2, 2, 4, 5),
+ * the longest names in second and fifth, and Pirate Weather without any 3-hour record
+ * (it has no stored hourly capture, DECISIONS 2026-12-04). Scores are illustrative.
+ */
+export const tiedGrades: GradesView = {
+  ...readyGrades,
+  daily: {
+    unit: "day",
+    status: "ranked",
+    matchedDays: 28,
+    units: 28,
+    wetUnits: 6,
+    rows: [
+      row("weather-api", "ranked", 72, 1, 83, 9, 28),
+      row("open-meteo", "ranked", 68, 2, 83, 14, 28),
+      row("visual-crossing", "ranked", 68, 2, 67, 9, 28),
+      row("kma", "ranked", 61, 4, 67, 14, 28),
+      row("pirate-weather", "ranked", 55, 5, 50, 18, 28),
+    ],
+  },
+  hourly: {
+    unit: "block",
+    status: "ranked",
+    matchedDays: 28,
+    units: 224,
+    wetUnits: 27,
+    rows: [
+      row("open-meteo", "ranked", 65, 1, 83, 5, 224),
+      row("visual-crossing", "ranked", 51, 2, 85, 9, 224),
+      row("weather-api", "ranked", 48, 3, 79, 5, 224),
+      row("kma", "ranked", 41, 4, 73, 3, 224),
+      row("pirate-weather", "none", null, null, null, null, 0),
+    ],
+  },
+  leader: { id: "weather-api", name: "WeatherAPI" },
+  recentDays: [
+    { date: "2026-11-28", probability: 20, wet: false },
+    { date: "2026-11-29", probability: 85, wet: true },
+    { date: "2026-11-30", probability: null, wet: true },
+    { date: "2026-12-01", probability: 10, wet: null },
+    { date: "2026-12-02", probability: 15, wet: false },
+    { date: "2026-12-03", probability: 45, wet: false },
+    { date: "2026-12-04", probability: 35, wet: true },
+  ],
+};
+
 export interface ForecastFixtureOptions {
   /** `"missing"` leaves the field out, as a server without the grades builder does. */
   grades?: GradesView | null | "missing";

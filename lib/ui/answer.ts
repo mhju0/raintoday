@@ -71,6 +71,18 @@ export function weekdayOf(date: string): string {
   return WEEKDAYS[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
 }
 
+/** "11월 28일" for a KST calendar date (YYYY-MM-DD), read as written: no clock, no zone shift. */
+export function monthDay(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}월 ${day}일`;
+}
+
+/** The calendar date `days` before a YYYY-MM-DD date, computed on the date itself. */
+export function shiftDate(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - days)).toISOString().slice(0, 10);
+}
+
 export function monthDayWeekday(date: string): string {
   const [, month, day] = date.split("-").map(Number);
   return `${month}월 ${day}일 ${weekdayOf(date)}요일`;

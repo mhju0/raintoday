@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { LocalForecastView } from "@/lib/localForecastView";
 import {
@@ -139,6 +140,18 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
   const lastEntry = useRef<ForecastEntry | null>(null);
   const chooseRef = useRef<((intent: ForecastIntent) => void) | null>(null);
   const now = useClock(session.kind === "ready");
+  const pathname = usePathname();
+
+  // A link between pages (예보, 성적표, 채점 방식) is a Next navigation: its history
+  // entry carries no forecast id, so Back would re-resolve the address and lose a
+  // device fix, which the address never holds. Stamp the shown forecast onto it.
+  useEffect(() => {
+    const entry = lastEntry.current;
+    if (session.kind !== "ready" || !entry) return;
+    const state = window.history.state;
+    if (state?.raintodayView) return;
+    window.history.replaceState({ ...state, raintodayView: "forecast", forecastEntry: entry.id }, "", window.location.href);
+  }, [pathname, session]);
 
   function cancelRequest() {
     generation.current += 1;
