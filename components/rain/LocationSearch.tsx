@@ -158,13 +158,13 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
         }}
       >
         <div className="field">
-          <label className="sr" htmlFor="location-search">지역 검색</label>
+          <label className="sr search-label" htmlFor="location-search">지역 검색</label>
           <input
             id="location-search"
             ref={inputRef}
             type="text"
             value={composition ?? query}
-            placeholder="동네나 도시를 검색하세요"
+            placeholder="동네나 도시"
             autoComplete="off"
             enterKeyHint="search"
             maxLength={80}

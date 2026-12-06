@@ -11,12 +11,10 @@ function Landing() {
   useWaterScene({ mode: "full", percent: null, demo: true });
   return (
     <div className="wrap landing">
-      <h1>
-        <span>다섯 곳의 예보를 비교해서,</span> <span>우산이 필요한 날만 알려드려요</span>
-      </h1>
-      <p className="lede">실제로 내린 비와 맞춰 본 결과로, 하나의 답을 드려요.</p>
+      <h1>우산이 필요한 날</h1>
       {notice && <p className="calm" role="status">{notice}</p>}
       <LocationSearch onChoose={choose} autoFocus={session.kind === "idle" && hasPrevious} />
+      <p className="lede">다섯 곳의 예보를 실제로 내린 비와 맞춰 보고, 하나의 답을 드려요.</p>
       <p className="cap">지금 물결은 예시예요. 지역을 고르면 그곳의 예보대로 내려요.</p>
       {hasPrevious && (
         <button type="button" className="linkbtn back" onClick={goBack}>이전 예보로 돌아가기</button>

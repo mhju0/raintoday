@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
@@ -72,12 +72,13 @@ function spreadSentence(rows: Row[]): string | null {
     : `${serviceCount(values.length)}은 ${low}%에서 ${high}%까지 말해요`;
 }
 
-function Comparison({ id, title, sub, me, rows }: {
+function Comparison({ id, title, sub, me, rows, headingId }: {
   id: string;
   title: string;
   sub: ReactNode;
   me: { probability: number | null; amountMm: number | null };
   rows: Row[];
+  headingId?: string;
 }) {
   const anyMissingAmount = rows.some((row) => row.amountMm === null);
   const mine = shownPercent(me.probability);
@@ -90,16 +91,18 @@ function Comparison({ id, title, sub, me, rows }: {
           <i style={{ width: `${p ?? 0}%` }} />
           {!isMe && mine !== null && <b style={{ left: `${mine}%` }} />}
         </span>
-        <span className="v">{percentText(row.probability)}</span>
-        <span className="v">
-          {row.amountMm === null ? <><span className="sr">발표 없음</span><span aria-hidden="true">—</span></> : mmText(row.amountMm)}
+        <span className="cmp-values">
+          <span className="v">{percentText(row.probability)}</span>
+          <span className="v">
+            {row.amountMm === null ? <><span className="sr">발표 없음</span><span aria-hidden="true">—</span></> : mmText(row.amountMm)}
+          </span>
         </span>
       </li>
     );
   };
   return (
     <div className="cmp" id={id}>
-      <h3>{title}</h3>
+      <h3 id={headingId} tabIndex={headingId ? -1 : undefined}>{title}</h3>
       <div className="sub">{sub}</div>
       <ul>
         {line({ name: "오늘비", ...me }, true)}
@@ -117,7 +120,7 @@ function Gauge({ blocks, now, open, onToggle }: {
   blocks: StripBlock<AnswerBlock>[];
   now: number;
   open: string | null;
-  onToggle(key: string): void;
+  onToggle(key: string, button: HTMLButtonElement): void;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button.gc");
@@ -145,7 +148,7 @@ function Gauge({ blocks, now, open, onToggle }: {
             aria-expanded={open === key}
             aria-controls="cmp-block"
             aria-label={`${hourLabel(block.startHour)}부터 ${hourLabel(end)}까지${tomorrow ? "(내일)" : ""}, 비 올 확률 ${p === null ? "알 수 없음" : `${p}퍼센트`}, 강수량 ${block.amountMm === null ? "알 수 없음" : `${mmText(block.amountMm)}`}${current ? ", 지금" : ""}${past ? ", 지난 시간" : ""}`}
-            onClick={() => onToggle(key)}
+            onClick={(event) => onToggle(key, event.currentTarget)}
           >
             <span className={`nt${nextDay && !current ? " nd" : ""}`} aria-hidden="true">{current ? "지금" : nextDay ? "내일" : ""}</span>
             <span className="gp num" aria-hidden="true">{p === null ? "—" : <>{p}<span>%</span></>}</span>
@@ -177,10 +180,23 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const [tabIndex, setTabIndex] = useState(0);
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
+  const comparisonRef = useRef<HTMLDivElement>(null);
+  const comparisonTriggerRef = useRef<HTMLButtonElement>(null);
   const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
   const day = selected?.day;
   const p = shownPercent(day?.probability);
   useWaterScene({ mode: "strip", percent: p, demo: false });
+
+  useEffect(() => {
+    const comparison = comparisonRef.current;
+    const heading = comparison?.querySelector("h3");
+    if (!openBlock || !comparison || !heading) return;
+    const top = comparison.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight - 120) {
+      comparison.scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
+    }
+  }, [openBlock]);
 
   if (!selected || !day) {
     return (
@@ -215,6 +231,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
     ? live
     : (selected.blocks ?? []).map((block) => ({ block, key: `${block.date}-${block.startHour}`, tomorrow: false }));
   const opened = strip.find((entry) => entry.key === openBlock) ?? null;
+  const leader = day.date === forecast.targetDate ? forecast.grades?.leader : null;
 
   const pick = (index: number) => {
     setTabIndex(index);
@@ -248,8 +265,6 @@ export function ForecastView({ forecast, location, receivedAt }: {
               const umbrella = umbrellaCopy(entry.day.probability);
               const { words, window: rainWindow } = describeRainWindow(entry.blocks);
               const active = entry === selected;
-              // Next-day grades only describe the forecast for tomorrow.
-              const leader = entry.day.date === forecast.targetDate ? forecast.grades?.leader : null;
               return (
                 <Fragment key={entry.day.date}>
                   <div className={active ? "big num" : "big num inactive-day"} aria-hidden="true">
@@ -268,9 +283,6 @@ export function ForecastView({ forecast, location, receivedAt }: {
                     <p className="meta">
                       예상 강수량 {mmText(entry.day.amountMm)} · 최고 {temperatureText(entry.high)} 최저 {temperatureText(entry.low)}
                     </p>
-                    {leader && (
-                      <p className="badge">요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
-                    )}
                   </div>
                 </Fragment>
               );
@@ -292,19 +304,27 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </div>
         )}
 
-        <section className="blk" aria-labelledby="h-hours">
+        <section className="blk hourly" aria-labelledby="h-hours" onKeyDown={(event) => {
+          if (event.key !== "Escape" || !opened) return;
+          event.preventDefault();
+          setOpenBlock(null);
+          comparisonTriggerRef.current?.focus();
+        }}>
           <div className="sech">
             <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
           </div>
           {strip.length > 0 ? (
             <>
-              <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key) => setOpenBlock(openBlock === key ? null : key)} />
+              <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key, button) => {
+                comparisonTriggerRef.current = button;
+                setOpenBlock(openBlock === key ? null : key);
+              }} />
               <div className="gleg">
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
                 <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
               </div>
-              <div id="cmp-block">
+              <div id="cmp-block" ref={comparisonRef}>
                 {opened ? (
                   <BlockComparison day={days.find((entry) => entry.day.date === opened.block.date)?.day ?? day} block={opened.block} />
                 ) : (
@@ -317,6 +337,9 @@ export function ForecastView({ forecast, location, receivedAt }: {
               <p>시간대별 예보를 불러오지 못했어요.</p>
               <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>
             </div>
+          )}
+          {leader && (
+            <p className="badge">요즘 이 지역 내일 하루 비 올 확률을 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
           )}
         </section>
 
@@ -379,6 +402,7 @@ function BlockComparison({ day, block }: { day: LocalForecastWeekDay; block: Ans
   return (
     <Comparison
       id="cmp-block-body"
+      headingId="cmp-block-heading"
       title={`${day.label} ${hourLabel(block.startHour)}부터 3시간`}
       sub={<p>{spread ? `같은 시간인데 ${spread}` : "같은 시간에 각 곳이 내놓은 예보예요."}</p>}
       me={{ probability: block.probability, amountMm: block.amountMm }}

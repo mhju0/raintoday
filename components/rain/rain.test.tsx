@@ -118,7 +118,7 @@ const busanStored = { name: "부산광역시", latitude: 35.18, longitude: 129.0
 
 test("a first visit sees the landing page: search, device location and the example places", async () => {
   const app = await mount({});
-  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  assert.match(app.text(), /우산이 필요한 날/);
   assert.ok(app.container.querySelector('input[role="combobox"]'));
   assert.match(app.text(), /현재 위치 사용/);
   for (const example of EXAMPLE_FORECAST_LOCATIONS) assert.match(app.text(), new RegExp(example.short));
@@ -155,7 +155,7 @@ test("a place named in the address wins over the remembered place", async () => 
 test("asking for the landing page shows it even when a place is remembered", async () => {
   const app = await mount({ path: "/?choose=1", stored: busanStored });
   assert.equal(app.forecastBodies.length, 0);
-  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  assert.match(app.text(), /우산이 필요한 날/);
   await app.unmount();
 });
 
@@ -201,7 +201,7 @@ test("the 'lately most accurate here' badge shows only when the server names a l
   const withLeader = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades: readyGrades })) });
   assert.doesNotMatch(withLeader.text(), /잘 맞힌 곳/, "the daily grade is about tomorrow, so today shows no badge");
   await withLeader.clickText(".tabs button", "내일");
-  assert.match(withLeader.text(), /요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: Open-Meteo/);
+  assert.match(withLeader.text(), /요즘 이 지역 내일 하루 비 올 확률을 가장 잘 맞힌 곳: Open-Meteo/);
   await withLeader.unmount();
   for (const grades of [thinGrades, null, "missing"] as const) {
     const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades })) });

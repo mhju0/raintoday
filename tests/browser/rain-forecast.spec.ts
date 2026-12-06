@@ -20,7 +20,7 @@ async function noOverflow(page: Page) {
 
 test("a first visit lands on the search page and an example chip opens its forecast", async ({ page }) => {
   const bodies = await open(page, "/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("우산이 필요한 날만 알려드려요");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("우산이 필요한 날");
   await expect(page.getByRole("combobox", { name: "지역 검색" })).toBeVisible();
   await expect(page.getByRole("button", { name: "현재 위치 사용" })).toBeVisible();
   for (const name of ["서울", "부산", "제주", "강릉"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
@@ -28,6 +28,27 @@ test("a first visit lands on the search page and an example chip opens its forec
   await page.getByRole("button", { name: "부산", exact: true }).click();
   await expect(page.locator("#forecast-heading")).toBeVisible();
   expect(bodies[0].name).toBe("부산광역시");
+});
+
+test("the landing search keeps room for a query at 320px and 200% text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await open(page, "/");
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    await document.fonts.ready;
+  });
+  const input = page.getByRole("combobox", { name: "지역 검색" });
+  const submit = page.getByRole("button", { name: "검색", exact: true });
+  const label = page.locator('label[for="location-search"]');
+  expect((await label.boundingBox())!.height).toBeGreaterThan(20);
+  const inputBox = (await input.boundingBox())!;
+  expect(inputBox.width).toBeGreaterThan(200);
+  expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(680);
+  expect((await submit.boundingBox())!.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
+  await input.fill("서울");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await input.press("Enter");
+  await expect(page.locator("#forecast-heading")).toBeVisible();
 });
 
 for (const previous of [false, true]) {
@@ -178,6 +199,89 @@ test("a missing block feed leaves the answer and says the hours could not load",
   await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
 });
 
+test("opening an offscreen hourly comparison moves focus to it and Escape returns to the block", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await open(page, `/${SEOUL_QUERY}`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    await document.fonts.ready;
+  });
+  const blocks = page.locator(".gc");
+  await blocks.first().focus();
+  await page.keyboard.press("Enter");
+  const heading = page.locator("#cmp-block h3");
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveCount(0);
+  await expect(blocks.first()).toBeFocused();
+  await expect(blocks.first()).toBeInViewport();
+  await page.keyboard.press("ArrowRight");
+  await expect(blocks.nth(1)).toBeFocused();
+  await expect(blocks.nth(1)).toBeInViewport();
+});
+
+test("Escape also closes an in-view hourly comparison from its focused block", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await open(page, `/${SEOUL_QUERY}`);
+  const block = page.locator(".gc").first();
+  await block.focus();
+  await page.keyboard.press("Enter");
+  const heading = page.locator("#cmp-block h3");
+  await expect(heading).toBeInViewport();
+  await expect(block).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveCount(0);
+  await expect(block).toBeFocused();
+});
+
+for (const [width, scale] of [[320, "200%"], [384, "100%"], [390, "100%"], [768, "100%"]] as const) {
+  test(`hourly labels and comparison tracks stay within their columns at ${width}px and ${scale} text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await open(page, `/${SEOUL_QUERY}`);
+    await expect(page.locator("#forecast-heading")).toBeVisible();
+    await page.evaluate(async (size) => {
+      document.documentElement.style.fontSize = size;
+      await document.fonts.ready;
+    }, scale);
+    await page.getByRole("button", { name: /^내일 / }).click();
+    const blocks = page.locator(".gc");
+    await expect(blocks).toHaveCount(8);
+    const clipped = await blocks.evaluateAll((tiles) => tiles.flatMap((tile) => {
+      const cell = tile.getBoundingClientRect();
+      return [...tile.querySelectorAll(".gp, .gt, .gm")].filter((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const bounds = range.getBoundingClientRect();
+        return bounds.left < cell.left - 0.5 || bounds.right > cell.right + 0.5;
+      }).map((label) => label.textContent);
+    }));
+    expect(clipped).toEqual([]);
+
+    await blocks.last().click();
+    const tracks = page.locator("#cmp-block .bar");
+    await expect(tracks).toHaveCount(6);
+    const edges = await tracks.evaluateAll((bars) => bars.map((bar) => {
+      const rect = bar.getBoundingClientRect();
+      return [rect.left, rect.right];
+    }));
+    for (const [left, right] of edges) {
+      expect(left).toBeCloseTo(edges[0][0], 1);
+      expect(right).toBeCloseTo(edges[0][1], 1);
+    }
+    const amount = page.locator("#cmp-block .me .v").last();
+    await expect(amount).toHaveText("0.3mm");
+    const amountLines = await amount.evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return range.getClientRects().length;
+    });
+    expect(amountLines).toBe(1);
+    await noOverflow(page);
+  });
+}
+
 for (const [name, grades, badge] of [["with a leader", undefined, true], ["with thin evidence", "thin", false], ["without grades", "missing", false]] as const) {
   test(`the leader badge is ${badge ? "shown" : "hidden"} ${name}`, async ({ page }) => {
     const { thinGrades } = await import("./fixtures/answer.ts");
@@ -211,6 +315,8 @@ for (const [width, scale] of [[320, "200%"], [390, "100%"], [768, "100%"], [1440
 
     await page.getByRole("button", { name: /^내일 / }).click();
     await expect(page.locator(".badge")).toBeVisible();
+    const gauge = (await page.locator(".gauge").boundingBox())!;
+    expect((await page.locator(".badge").boundingBox())!.y).toBeGreaterThan(gauge.y + gauge.height);
     expect(await positions()).toEqual(today);
     await noOverflow(page);
 

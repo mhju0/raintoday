@@ -38,6 +38,7 @@ In the change's own PR, run `npm version <x.y.z> --no-git-tag-version` and commi
 ## antislop
 
 For UI work or visual audits, use the installed antislop core and relevant UI/copywriting skill from the current tool's skill catalog. If unavailable, apply the repository's visual direction, verify responsive and error states, and report the missing tool; a personal filesystem path is not a checkout requirement.
+For every UI or copy change, apply the visual checklist in [Browser checks](docs/VERIFYING.md#browser-checks) before opening the PR, including from cloud sessions.
 Use `docs/adr/0012-one-answer-with-the-comparison-one-tap-behind.md` for the visual direction; it supersedes ADR 0009 and 0010.
 Before starting, ask whether antislop applies during implementation or as an after-work audit, unless the user has already selected a mode in the session. In after mode, report numbered findings and implement only the findings the user approves.
 Store durable audit findings and follow-ups in `docs/audits/ui/`; put temporary dumps and drafts in ignored `.scratch/`. This repository location supersedes a skill's default `anti-slop/` output path.
