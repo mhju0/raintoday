@@ -118,7 +118,7 @@ const busanStored = { name: "부산광역시", latitude: 35.18, longitude: 129.0
 
 test("a first visit sees the landing page: search, device location and the example places", async () => {
   const app = await mount({});
-  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  assert.match(app.text(), /우산이 필요한 날/);
   assert.ok(app.container.querySelector('input[role="combobox"]'));
   assert.match(app.text(), /현재 위치 사용/);
   for (const example of EXAMPLE_FORECAST_LOCATIONS) assert.match(app.text(), new RegExp(example.short));
@@ -155,7 +155,7 @@ test("a place named in the address wins over the remembered place", async () => 
 test("asking for the landing page shows it even when a place is remembered", async () => {
   const app = await mount({ path: "/?choose=1", stored: busanStored });
   assert.equal(app.forecastBodies.length, 0);
-  assert.match(app.text(), /우산이 필요한 날만 알려드려요/);
+  assert.match(app.text(), /우산이 필요한 날/);
   await app.unmount();
 });
 

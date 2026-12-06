@@ -90,9 +90,11 @@ function Comparison({ id, title, sub, me, rows }: {
           <i style={{ width: `${p ?? 0}%` }} />
           {!isMe && mine !== null && <b style={{ left: `${mine}%` }} />}
         </span>
-        <span className="v">{percentText(row.probability)}</span>
-        <span className="v">
-          {row.amountMm === null ? <><span className="sr">발표 없음</span><span aria-hidden="true">—</span></> : mmText(row.amountMm)}
+        <span className="cmp-values">
+          <span className="v">{percentText(row.probability)}</span>
+          <span className="v">
+            {row.amountMm === null ? <><span className="sr">발표 없음</span><span aria-hidden="true">—</span></> : mmText(row.amountMm)}
+          </span>
         </span>
       </li>
     );
@@ -215,6 +217,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
     ? live
     : (selected.blocks ?? []).map((block) => ({ block, key: `${block.date}-${block.startHour}`, tomorrow: false }));
   const opened = strip.find((entry) => entry.key === openBlock) ?? null;
+  const leader = day.date === forecast.targetDate ? forecast.grades?.leader : null;
 
   const pick = (index: number) => {
     setTabIndex(index);
@@ -248,8 +251,6 @@ export function ForecastView({ forecast, location, receivedAt }: {
               const umbrella = umbrellaCopy(entry.day.probability);
               const { words, window: rainWindow } = describeRainWindow(entry.blocks);
               const active = entry === selected;
-              // Next-day grades only describe the forecast for tomorrow.
-              const leader = entry.day.date === forecast.targetDate ? forecast.grades?.leader : null;
               return (
                 <Fragment key={entry.day.date}>
                   <div className={active ? "big num" : "big num inactive-day"} aria-hidden="true">
@@ -268,9 +269,6 @@ export function ForecastView({ forecast, location, receivedAt }: {
                     <p className="meta">
                       예상 강수량 {mmText(entry.day.amountMm)} · 최고 {temperatureText(entry.high)} 최저 {temperatureText(entry.low)}
                     </p>
-                    {leader && (
-                      <p className="badge">요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
-                    )}
                   </div>
                 </Fragment>
               );
@@ -292,7 +290,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </div>
         )}
 
-        <section className="blk" aria-labelledby="h-hours">
+        <section className="blk hourly" aria-labelledby="h-hours">
           <div className="sech">
             <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
@@ -317,6 +315,9 @@ export function ForecastView({ forecast, location, receivedAt }: {
               <p>시간대별 예보를 불러오지 못했어요.</p>
               <button type="button" className="btn2" onClick={refresh}>다시 불러오기</button>
             </div>
+          )}
+          {leader && (
+            <p className="badge">요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
           )}
         </section>
 

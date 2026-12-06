@@ -58,6 +58,14 @@ Open `http://localhost:3100` at desktop and 390px mobile widths. Check:
 - Light and dark follow the device; there is no toggle. With reduced motion the water is a still frame.
 - Browser console has no hydration or runtime errors.
 
+For user-visible changes, inspect the affected screens and other affected uses of shared
+components. Check spacing, horizontal and vertical alignment, rounded-box insets, and
+Korean line breaks with English provider names. Cover compact and desktop widths,
+relevant intermediate widths, and enlarged text. Check overflow inside cards and chart
+cells, even when the page width fits. Check common chart scales, visible search labels and
+actions, and stable chart placement across tabs and optional states. Report the rendered
+states, sizes and any verification gaps in the PR.
+
 A pinned Playwright regression suite uses fixed forecast and search responses,
 without provider credentials or a performance database:
 

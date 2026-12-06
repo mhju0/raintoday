@@ -61,8 +61,7 @@ main{position:relative;z-index:2}
 .wrap{max-width:80rem;margin:0 auto;padding:0 clamp(.75rem,3vw,3rem)}
 
 /* landing */
-.landing{min-height:calc(100vh - 5rem);min-height:calc(100svh - 5rem);display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:clamp(1.5rem,5vh,3.5rem)}
-.landing h1 span{display:block}
+.landing{min-height:calc(100vh - 5rem);min-height:calc(100svh - 5rem);display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:clamp(1.5rem,5vh,3.5rem);container:landing / inline-size}
 .landing h1{font-size:clamp(2.15rem,6.4vw,5rem);font-weight:800;letter-spacing:-.045em;line-height:1.1;max-width:14em}
 .landing .lede{margin-top:1rem;font-size:clamp(1.05rem,1.6vw,1.3rem);max-width:30em;font-weight:500}
 .search{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:clamp(1.5rem,4vh,2.5rem);max-width:40rem}
@@ -70,6 +69,12 @@ main{position:relative;z-index:2}
 .field input{flex:1;min-width:0;border:0;background:transparent;padding:0 1.2rem;font-size:1.05rem;border-radius:999px;outline-offset:2px}
 .field input::placeholder{color:var(--ink2);opacity:1}
 .field button{margin:.3rem;padding:0 1.3rem;min-height:44px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700}
+@container landing (width < 14rem){
+  .field{flex-basis:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem;padding:.75rem;border-radius:1rem}
+  .field .search-label{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;font-weight:700}
+  .field input{min-height:44px;padding:.4rem .55rem;border:1px solid var(--line);border-radius:.65rem}
+  .field button{justify-self:end;margin:0}
+}
 .btn2{min-height:3.5rem;padding:0 1.4rem;border-radius:999px;border:0;background:var(--card);box-shadow:0 0 0 1px var(--line);font-weight:700;display:inline-flex;align-items:center;gap:.5rem}
 .btn2 i{width:.6rem;height:.6rem;border-radius:50%;border:2px solid var(--accent);display:inline-block}
 .chips{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:.75rem 0 0;padding:0}
@@ -112,25 +117,37 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 .sech p{font-size:.9rem;color:var(--ink2)}
 
 /* hourly water gauge */
-.gauge{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:1.25rem;overflow:hidden}
-@media(max-width:23.9rem){.gauge{grid-template-columns:repeat(4,minmax(0,1fr))}.gc:nth-child(4n+1){border-left:0!important}.gc:nth-child(n+5){border-top:1px solid var(--line)}}
-.gc{position:relative;display:grid;grid-template-rows:1.4rem auto auto auto auto;justify-items:center;align-content:start;gap:.15rem;min-height:44px;min-width:0;padding:.4rem .1rem .65rem;border:0;border-left:1px solid var(--line);background:transparent;text-align:center}
-.gc:first-child{border-left:0}
+.hourly{container:hourly / inline-size}
+.gauge{display:grid;grid-template-columns:repeat(min(var(--n),var(--columns,1)),minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:1.25rem;overflow:hidden}
+.gc{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1.4rem auto auto auto auto;justify-items:center;align-content:start;gap:.15rem;min-height:44px;min-width:0;padding:.4rem .1rem .65rem;border:0;background:transparent;text-align:center}
+.gc + .gc{border-top:1px solid var(--line)}
+/* Size the grid from the plot's width in text units so zoom can change the column count. */
+@container hourly (7.5rem <= width < 16rem){
+  .gauge{--columns:2}
+  .gc:nth-child(-n+2){border-top:0}
+  .gc:nth-child(even){border-left:1px solid var(--line)}
+}
+@container hourly (16rem <= width < 28rem){
+  .gauge{--columns:4}
+  .gc:nth-child(-n+4){border-top:0}
+  .gc:not(:nth-child(4n+1)){border-left:1px solid var(--line)}
+}
+@container hourly (width >= 28rem){
+  .gauge{--columns:8}
+  .gc + .gc{border-top:0;border-left:1px solid var(--line)}
+}
 .gc:hover{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
 .gc:focus-visible{outline-offset:-5px;border-radius:0}
 .nt:empty{background:none}
 .nt{height:1.2rem;padding:0 .45rem;border-radius:.6rem;background:var(--ink);color:var(--bg);font-size:.72rem;font-weight:800;line-height:1.2rem}
 .gp{font-size:1.5rem;line-height:1.1}
 .gp span{font-family:var(--sans);font-style:normal;font-size:.62rem;font-weight:700;margin-left:.05rem}
-.tank{position:relative;width:min(72%,4rem);height:var(--th,7.25rem);margin-top:.15rem;border-radius:.6rem .6rem .35rem .35rem;background:var(--accent-soft);overflow:hidden}
+.tank{position:relative;width:min(72%,4rem);height:var(--th,min(7.25rem,32cqi));margin-top:.15rem;border-radius:.6rem .6rem .35rem .35rem;background:var(--accent-soft);overflow:hidden}
 .tank::after{content:"";position:absolute;left:0;right:0;bottom:60%;border-top:1px dashed color-mix(in srgb,var(--ink) 50%,transparent);z-index:2}
 .wl{position:absolute;left:0;right:0;bottom:0;background:var(--accent);box-shadow:inset 0 2px 0 rgba(255,255,255,.6);border-radius:.45rem .45rem 0 0;min-height:3px}
-/* One line, "3–6시". Eight columns on a 384–480px phone leave ~41px a block, so the label tightens there. */
-.gt{margin-top:.25rem;font-size:.82rem;font-weight:800;line-height:1.2;color:var(--ink);white-space:nowrap}
-@media(max-width:29.9rem){.gt{font-size:.72rem;letter-spacing:-.035em}}
-@media(max-width:23.9rem){.gt{font-size:.85rem;letter-spacing:0}}
+.gt{margin-top:.25rem;font-size:.85rem;font-weight:800;line-height:1.2;color:var(--ink);white-space:nowrap}
 .nt.nd{background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink2)}
-.gm{font-size:.75rem;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+.gm{font-size:.75rem;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .gc.past .tank{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .gc.past .wl{background:var(--qfill);box-shadow:none}
 .gc.past .gp,.gc.past .gt,.gc.past .gm{color:var(--ink2);font-weight:600}
@@ -143,7 +160,7 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 @media(min-width:56rem){.gp{font-size:2.1rem}.gt{font-size:.95rem}.gm{font-size:.85rem}.tank{--th:9.5rem;width:min(60%,4.5rem)}}
 
 /* comparison */
-.cmp{margin-top:.75rem;padding:1.1rem clamp(1rem,3vw,1.5rem);border-radius:1.25rem;background:var(--card);border:1px solid var(--line)}
+.cmp{margin-top:.75rem;padding:1.1rem clamp(1rem,3vw,1.5rem);border-radius:1.25rem;background:var(--card);border:1px solid var(--line);container:comparison / inline-size}
 .cmp h3{font-size:1.05rem;font-weight:800}
 .cmp .sub{font-size:.9rem;color:var(--ink2);margin-top:.15rem}
 .cmp ul{list-style:none;margin:.9rem 0 0;padding:0}
@@ -154,11 +171,15 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 .cmp .bar i{display:block;height:100%;background:var(--svc);border-radius:.4rem}
 .cmp li.me .bar i{background:var(--accent);box-shadow:inset 0 2px 0 rgba(255,255,255,.5)}
 .cmp .bar b{position:absolute;top:-.25rem;bottom:-.25rem;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
-.cmp .v{text-align:right;font-variant-numeric:tabular-nums}
+.cmp-values{display:contents}
+.cmp .v{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cmp .foot{margin-top:.6rem;font-size:.85rem;color:var(--ink2)}
-@media(max-width:30rem){.cmp li{grid-template-columns:minmax(0,1fr) auto auto}.cmp li .bar{grid-column:1/-1;grid-row:2}.cmp li .nm{grid-column:1}}
-
-@media(max-width:20rem){.cmp li{grid-template-columns:1fr 1fr}.cmp li .nm{grid-column:1/-1}.cmp li .bar{grid-column:1/-1;grid-row:2}.cmp li .bar+.v{text-align:left}}
+@container comparison (width < 26rem){.cmp li{grid-template-columns:minmax(0,1fr) auto auto}.cmp li .bar{grid-column:1/-1;grid-row:2}.cmp li .nm{grid-column:1}}
+@container comparison (width < 15rem){
+  .cmp li{grid-template-columns:minmax(0,1fr)}
+  .cmp-values{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem .3rem}
+  .cmp .v{max-width:100%;text-align:left}
+}
 /* week */
 .week{list-style:none;margin:0;padding:0;border-radius:1.25rem;background:var(--card);border:1px solid var(--line);overflow:hidden}
 .week>li+li{border-top:1px solid var(--line)}
