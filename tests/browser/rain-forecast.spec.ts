@@ -199,6 +199,24 @@ test("a missing block feed leaves the answer and says the hours could not load",
   await expect(page.locator("#forecast-heading")).toHaveText("우산 없어도 괜찮아요");
 });
 
+test("opening the first hourly block reveals its comparison and keeps keyboard focus", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await open(page, `/${SEOUL_QUERY}`);
+  await expect(page.locator("#forecast-heading")).toBeVisible();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    await document.fonts.ready;
+  });
+  const blocks = page.locator(".gc");
+  await blocks.first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#cmp-block h3")).toBeInViewport();
+  await expect(blocks.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(blocks.nth(1)).toBeFocused();
+  await expect(blocks.nth(1)).toBeInViewport();
+});
+
 for (const [width, scale] of [[320, "200%"], [384, "100%"], [390, "100%"], [768, "100%"]] as const) {
   test(`hourly labels and comparison tracks stay within their columns at ${width}px and ${scale} text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });

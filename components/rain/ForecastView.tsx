@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/hourlyComparison";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
@@ -179,10 +179,20 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const [tabIndex, setTabIndex] = useState(0);
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
+  const comparisonRef = useRef<HTMLDivElement>(null);
   const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
   const day = selected?.day;
   const p = shownPercent(day?.probability);
   useWaterScene({ mode: "strip", percent: p, demo: false });
+
+  useEffect(() => {
+    const comparison = comparisonRef.current;
+    if (!openBlock || !comparison) return;
+    const top = comparison.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight - 120) {
+      comparison.scrollIntoView({ block: "start" });
+    }
+  }, [openBlock]);
 
   if (!selected || !day) {
     return (
@@ -302,7 +312,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
                 <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
               </div>
-              <div id="cmp-block">
+              <div id="cmp-block" ref={comparisonRef}>
                 {opened ? (
                   <BlockComparison day={days.find((entry) => entry.day.date === opened.block.date)?.day ?? day} block={opened.block} />
                 ) : (
@@ -317,7 +327,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
             </div>
           )}
           {leader && (
-            <p className="badge">요즘 이 지역 내일 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
+            <p className="badge">요즘 이 지역 내일 하루 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
           )}
         </section>
 
