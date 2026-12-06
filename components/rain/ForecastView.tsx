@@ -304,7 +304,12 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </div>
         )}
 
-        <section className="blk hourly" aria-labelledby="h-hours">
+        <section className="blk hourly" aria-labelledby="h-hours" onKeyDown={(event) => {
+          if (event.key !== "Escape" || !opened) return;
+          event.preventDefault();
+          setOpenBlock(null);
+          comparisonTriggerRef.current?.focus();
+        }}>
           <div className="sech">
             <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
@@ -319,12 +324,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
                 <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
               </div>
-              <div id="cmp-block" ref={comparisonRef} onKeyDown={(event) => {
-                if (event.key !== "Escape" || !opened) return;
-                event.preventDefault();
-                setOpenBlock(null);
-                comparisonTriggerRef.current?.focus();
-              }}>
+              <div id="cmp-block" ref={comparisonRef}>
                 {opened ? (
                   <BlockComparison day={days.find((entry) => entry.day.date === opened.block.date)?.day ?? day} block={opened.block} />
                 ) : (

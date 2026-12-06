@@ -222,6 +222,20 @@ test("opening an offscreen hourly comparison moves focus to it and Escape return
   await expect(blocks.nth(1)).toBeInViewport();
 });
 
+test("Escape also closes an in-view hourly comparison from its focused block", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await open(page, `/${SEOUL_QUERY}`);
+  const block = page.locator(".gc").first();
+  await block.focus();
+  await page.keyboard.press("Enter");
+  const heading = page.locator("#cmp-block h3");
+  await expect(heading).toBeInViewport();
+  await expect(block).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveCount(0);
+  await expect(block).toBeFocused();
+});
+
 for (const [width, scale] of [[320, "200%"], [384, "100%"], [390, "100%"], [768, "100%"]] as const) {
   test(`hourly labels and comparison tracks stay within their columns at ${width}px and ${scale} text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
