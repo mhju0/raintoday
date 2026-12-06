@@ -161,6 +161,7 @@ section.blk{margin-top:clamp(1rem,2.5vw,1.5rem);padding:clamp(12px,3vw,28px)}
 
 /* comparison */
 #cmp-block{scroll-margin-top:.75rem}
+#cmp-block h3:focus-visible{outline:3px solid var(--focus)}
 .cmp{margin-top:.75rem;padding:1.1rem clamp(1rem,3vw,1.5rem);border-radius:1.25rem;background:var(--card);border:1px solid var(--line);container:comparison / inline-size}
 .cmp h3{font-size:1.05rem;font-weight:800}
 .cmp .sub{font-size:.9rem;color:var(--ink2);margin-top:.15rem}

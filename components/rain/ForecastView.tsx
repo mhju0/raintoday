@@ -72,12 +72,13 @@ function spreadSentence(rows: Row[]): string | null {
     : `${serviceCount(values.length)}은 ${low}%에서 ${high}%까지 말해요`;
 }
 
-function Comparison({ id, title, sub, me, rows }: {
+function Comparison({ id, title, sub, me, rows, headingId }: {
   id: string;
   title: string;
   sub: ReactNode;
   me: { probability: number | null; amountMm: number | null };
   rows: Row[];
+  headingId?: string;
 }) {
   const anyMissingAmount = rows.some((row) => row.amountMm === null);
   const mine = shownPercent(me.probability);
@@ -101,7 +102,7 @@ function Comparison({ id, title, sub, me, rows }: {
   };
   return (
     <div className="cmp" id={id}>
-      <h3>{title}</h3>
+      <h3 id={headingId} tabIndex={headingId ? -1 : undefined}>{title}</h3>
       <div className="sub">{sub}</div>
       <ul>
         {line({ name: "오늘비", ...me }, true)}
@@ -119,7 +120,7 @@ function Gauge({ blocks, now, open, onToggle }: {
   blocks: StripBlock<AnswerBlock>[];
   now: number;
   open: string | null;
-  onToggle(key: string): void;
+  onToggle(key: string, button: HTMLButtonElement): void;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button.gc");
@@ -147,7 +148,7 @@ function Gauge({ blocks, now, open, onToggle }: {
             aria-expanded={open === key}
             aria-controls="cmp-block"
             aria-label={`${hourLabel(block.startHour)}부터 ${hourLabel(end)}까지${tomorrow ? "(내일)" : ""}, 비 올 확률 ${p === null ? "알 수 없음" : `${p}퍼센트`}, 강수량 ${block.amountMm === null ? "알 수 없음" : `${mmText(block.amountMm)}`}${current ? ", 지금" : ""}${past ? ", 지난 시간" : ""}`}
-            onClick={() => onToggle(key)}
+            onClick={(event) => onToggle(key, event.currentTarget)}
           >
             <span className={`nt${nextDay && !current ? " nd" : ""}`} aria-hidden="true">{current ? "지금" : nextDay ? "내일" : ""}</span>
             <span className="gp num" aria-hidden="true">{p === null ? "—" : <>{p}<span>%</span></>}</span>
@@ -180,6 +181,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
   const comparisonRef = useRef<HTMLDivElement>(null);
+  const comparisonTriggerRef = useRef<HTMLButtonElement>(null);
   const selected = tabs[Math.min(tabIndex, tabs.length - 1)] ?? days[0];
   const day = selected?.day;
   const p = shownPercent(day?.probability);
@@ -187,10 +189,12 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
   useEffect(() => {
     const comparison = comparisonRef.current;
-    if (!openBlock || !comparison) return;
+    const heading = comparison?.querySelector("h3");
+    if (!openBlock || !comparison || !heading) return;
     const top = comparison.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight - 120) {
       comparison.scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
     }
   }, [openBlock]);
 
@@ -307,12 +311,20 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </div>
           {strip.length > 0 ? (
             <>
-              <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key) => setOpenBlock(openBlock === key ? null : key)} />
+              <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key, button) => {
+                comparisonTriggerRef.current = button;
+                setOpenBlock(openBlock === key ? null : key);
+              }} />
               <div className="gleg">
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
                 <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
               </div>
-              <div id="cmp-block" ref={comparisonRef}>
+              <div id="cmp-block" ref={comparisonRef} onKeyDown={(event) => {
+                if (event.key !== "Escape" || !opened) return;
+                event.preventDefault();
+                setOpenBlock(null);
+                comparisonTriggerRef.current?.focus();
+              }}>
                 {opened ? (
                   <BlockComparison day={days.find((entry) => entry.day.date === opened.block.date)?.day ?? day} block={opened.block} />
                 ) : (
@@ -327,7 +339,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
             </div>
           )}
           {leader && (
-            <p className="badge">요즘 이 지역 내일 하루 예보를 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
+            <p className="badge">요즘 이 지역 내일 하루 비 올 확률을 가장 잘 맞힌 곳: <b>{leader.name}</b></p>
           )}
         </section>
 
@@ -390,6 +402,7 @@ function BlockComparison({ day, block }: { day: LocalForecastWeekDay; block: Ans
   return (
     <Comparison
       id="cmp-block-body"
+      headingId="cmp-block-heading"
       title={`${day.label} ${hourLabel(block.startHour)}부터 3시간`}
       sub={<p>{spread ? `같은 시간인데 ${spread}` : "같은 시간에 각 곳이 내놓은 예보예요."}</p>}
       me={{ probability: block.probability, amountMm: block.amountMm }}

@@ -201,7 +201,7 @@ test("the 'lately most accurate here' badge shows only when the server names a l
   const withLeader = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades: readyGrades })) });
   assert.doesNotMatch(withLeader.text(), /잘 맞힌 곳/, "the daily grade is about tomorrow, so today shows no badge");
   await withLeader.clickText(".tabs button", "내일");
-  assert.match(withLeader.text(), /요즘 이 지역 내일 하루 예보를 가장 잘 맞힌 곳: Open-Meteo/);
+  assert.match(withLeader.text(), /요즘 이 지역 내일 하루 비 올 확률을 가장 잘 맞힌 곳: Open-Meteo/);
   await withLeader.unmount();
   for (const grades of [thinGrades, null, "missing"] as const) {
     const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(seoulForecast({ grades })) });
