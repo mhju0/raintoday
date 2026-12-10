@@ -1875,3 +1875,38 @@ No grade, sample, gate, weight, provider, capture or forecast rule changed.
 
 Per the release rules a new page is a minor version, 3.1.0. ADR 0012's "three pages"
 gains a fourth, a detail page behind the 성적표.
+
+---
+
+## 2026-12-11 — A suspended benchmark keeps scoring the weighted blend (3.2.0)
+
+**Status: ACTIVE (owner, 2026-12-11).**
+
+**Problem.** The Prospective Benchmark compared the *served* blend with the equal blend.
+While weighting was suspended the served blend was the equal blend, so every capture frozen
+during a suspension tied and added nothing to the comparison. The verdict was then decided
+only by the captures from before the suspension, which kept it "regression" until they all
+left the 60-day window. Weighting could never resume on new evidence. That made the 2.x
+copy "다시 나아지면 자동으로 돌아갑니다" untrue. On 2026-12-11, 70 of 97 stations in the
+18 cohort and 62 of 97 in the 06 cohort were suspended, 38 of them since October. Seoul's
+two blends rounded to the same Brier score, 0.0418, yet Seoul stayed suspended. The owner
+saw 20% for every service in Seoul and most other places.
+
+**Decision.** The profile always derives its **candidate weights**, the ramped learned
+weights that live evidence earns, whenever two providers are measured. Each capture freezes
+`candidateProbability`, the blend under those weights, beside the served and equal blends.
+The benchmark scores the candidate side against equal, so a suspension lifts as soon as
+the weighted blend would have done better again. `adaptiveProbability` keeps meaning what
+the page served, so grades are unchanged. Captures from before 3.2.0 have no candidate, and
+the benchmark uses their served blend as it did before. Captures stay immutable and nothing
+is backfilled. The fix therefore takes effect as new captures gain weight under the 7-day
+half-life. The gate, window, sample bar, tolerance and weight rules are unchanged.
+
+**Evidence.** A read-only replay on production data rebuilt each capture's candidate from
+the comparisons available two days before it was captured, then judged today's profile.
+In the 18 cohort, 64 stations would be weighted, against 27 today; 33 stay suspended
+because their weighted blend scores worse. In the 06 cohort, 58 would be weighted or
+ramping, against 35. Pooled over each station's last 60 captures (11,640), the Brier scores
+are 0.0776 for the candidate, 0.0784 for equal and 0.0781 for the served blend. The replay
+is approximate: observation timing and provider gaps in the reloaded rows differ slightly
+from what each capture saw.

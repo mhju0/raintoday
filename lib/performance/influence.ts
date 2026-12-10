@@ -52,7 +52,13 @@ function effectiveInfluence(
   forecasts: readonly CapturedProviderForecast[],
   profile: RecentPerformanceProfile | null,
 ): Record<string, number> {
-  const learned = learnedWeights(profile);
+  return influenceUnder(forecasts, learnedWeights(profile));
+}
+
+function influenceUnder(
+  forecasts: readonly CapturedProviderForecast[],
+  learned: Readonly<Record<string, number>> | null,
+): Record<string, number> {
   if (!learned) return equalInfluence(forecasts);
   // Give a provider with no history the mean weight of the scored providers
   // present in this forecast. After normalization it holds exactly 1/n, while
@@ -116,4 +122,20 @@ export function blendPrecipitation(
     amountMm: amount.amountMm,
     amountProviderCount: amount.providerCount,
   };
+}
+
+/**
+ * The probability the profile's candidate weights would produce, served or not.
+ *
+ * Captures freeze it for the Prospective Benchmark. Without candidate weights
+ * (fewer than two measured providers) it is the served blend, so the benchmark
+ * scores exactly what it scored before.
+ */
+export function candidatePrecipProbability(
+  forecasts: readonly CapturedProviderForecast[],
+  profile: RecentPerformanceProfile | null,
+): number | null {
+  const candidate = profile?.candidateWeights;
+  if (!candidate) return blendPrecipitation(forecasts, profile).probability;
+  return blendPrecipProbability(forecasts, influenceUnder(forecasts, candidate));
 }

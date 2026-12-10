@@ -84,7 +84,7 @@ Equal influence among providers with valid current values when local evidence is
 _Avoid_: Zero state, failed forecast
 
 **Prospective Benchmark**:
-The adaptive and equal-weight probabilities frozen before outcomes and later scored on the identical completed comparison set.
+The adaptive and equal-weight probabilities frozen before outcomes and later scored on the identical completed comparison set. The adaptive side is the weighted blend the evidence would serve, frozen even while it is suspended.
 _Avoid_: Backtest, simulated improvement
 
 **Benchmark Suspension**:

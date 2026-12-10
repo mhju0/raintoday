@@ -28,7 +28,11 @@ interface SeriesOptions {
   skip?(daysAgo: number): boolean;
   probability(provider: PrecipProviderId, daysAgo: number, wet: boolean): number | null;
   amount?(provider: PrecipProviderId, daysAgo: number, wet: boolean): number | null;
-  frozen?(daysAgo: number, wet: boolean): { adaptive: number | null; equal: number | null };
+  frozen?(daysAgo: number, wet: boolean): {
+    adaptive: number | null;
+    equal: number | null;
+    candidate?: number | null;
+  };
 }
 
 function series(options: SeriesOptions): {
@@ -58,6 +62,7 @@ function series(options: SeriesOptions): {
       frozenBlend: {
         adaptiveProbability: frozen.adaptive,
         equalProbability: frozen.equal,
+        ...(frozen.candidate === undefined ? {} : { candidateProbability: frozen.candidate }),
         influence: { "open-meteo": 0.5, kma: 0.5 },
       },
     });
@@ -296,6 +301,70 @@ test("a prospectively worse adaptive blend suspends learned influence", () => {
     profile.prospectiveBenchmark.adaptiveBrier! > profile.prospectiveBenchmark.equalBrier!,
   );
   assert.deepEqual(profile.effectiveWeights, { "open-meteo": 0.5, kma: 0.5 });
+  // The weights evidence earned are still derived, so the next capture can freeze
+  // the blend they would produce and the benchmark can keep scoring it.
+  assert.ok(profile.candidateWeights!["open-meteo"] > profile.candidateWeights!.kma);
+});
+
+/**
+ * Forty days where the served weighted blend lost to equal, then twenty days of
+ * suspension in which the page served the equal blend. `candidate` is the
+ * weighted blend frozen beside it, or absent as on captures before 3.2.0.
+ */
+function suspendedThenRecovered(candidate: boolean) {
+  return series({
+    days: 60,
+    probability: (provider, _daysAgo, wet) =>
+      provider === "open-meteo" ? (wet ? 90 : 10) : wet ? 30 : 70,
+    frozen: (daysAgo, wet) =>
+      daysAgo > 20
+        ? { adaptive: wet ? 40 : 60, equal: 50 }
+        : {
+          adaptive: 50,
+          equal: 50,
+          ...(candidate ? { candidate: wet ? 90 : 10 } : {}),
+        },
+  });
+}
+
+test("a suspension lifts once the unserved weighted blend outscores equal", () => {
+  const profile = buildRecentPerformanceProfile({
+    stationId: "108",
+    cohort: "06",
+    ...suspendedThenRecovered(true),
+    asOf: AS_OF,
+  });
+
+  assert.equal(profile.prospectiveBenchmark.status, "passing");
+  assert.ok(
+    profile.prospectiveBenchmark.adaptiveBrier! < profile.prospectiveBenchmark.equalBrier!,
+  );
+  assert.notEqual(profile.mode, "suspended");
+  assert.deepEqual(profile.effectiveWeights, profile.candidateWeights);
+});
+
+test("captures without a frozen candidate keep scoring the served blend", () => {
+  // The pre-3.2.0 latch: suspended days tie, so only the older losing days
+  // decide, however well the weights would have done since.
+  const profile = buildRecentPerformanceProfile({
+    stationId: "108",
+    cohort: "06",
+    ...suspendedThenRecovered(false),
+    asOf: AS_OF,
+  });
+
+  assert.equal(profile.reason, "benchmark-regression");
+});
+
+test("too little evidence leaves no candidate weights", () => {
+  const profile = buildRecentPerformanceProfile({
+    stationId: "108",
+    cohort: "06",
+    ...series({ days: 10, probability: (_provider, _daysAgo, wet) => (wet ? 80 : 20) }),
+    asOf: AS_OF,
+  });
+
+  assert.equal(profile.candidateWeights, null);
 });
 
 test("benchmark compares adaptive and equal blends on identical captures", () => {
