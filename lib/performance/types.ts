@@ -25,8 +25,16 @@ export interface ForecastCapture {
   providers: CapturedProviderForecast[];
   /** Frozen at capture time so later observations cannot leak into the benchmark. */
   frozenBlend: {
+    /** The blend the page served: performance-weighted, or equal while suspended. */
     adaptiveProbability: number | null;
     equalProbability: number | null;
+    /**
+     * The performance-weighted blend the profile would serve if the Prospective
+     * Benchmark allowed it, frozen even while weighting is suspended so the benchmark
+     * keeps scoring it. Equal to `adaptiveProbability` when nothing is suspended.
+     * Absent on captures frozen before 3.2.0.
+     */
+    candidateProbability?: number | null;
     influence: Record<string, number>;
   };
 }
@@ -239,6 +247,13 @@ export interface RecentPerformanceProfile {
   rampProgress: number;
   providers: ProviderRecentPerformance[];
   effectiveWeights: Record<string, number>;
+  /**
+   * The weights live evidence earns (ramp included), whether or not the benchmark
+   * lets them be served; null until at least two providers are measured. Captures
+   * freeze a blend under them so a suspended profile can earn its way back.
+   * Absent on profiles built before 3.2.0.
+   */
+  candidateWeights?: Record<string, number> | null;
   prospectiveBenchmark: ProspectiveBenchmark;
   /** Retrospective seed evidence, when any was supplied. Never benchmarked. */
   seed: SeedProviderPerformance[];

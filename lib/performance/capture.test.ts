@@ -81,6 +81,7 @@ test("fixed-cohort capture freezes the serving blend and is idempotent", async (
   assert.equal(first.capture?.targetDate, "2026-08-14");
   assert.equal(first.capture?.frozenBlend.equalProbability, 60);
   assert.equal(first.capture?.frozenBlend.adaptiveProbability, 60);
+  assert.equal(first.capture?.frozenBlend.candidateProbability, 60);
   assert.deepEqual(first.capture?.providers, [
     { provider: "open-meteo", probability: 80, amountMm: 7 },
     { provider: "kma", probability: 40, amountMm: null },

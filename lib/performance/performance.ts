@@ -291,9 +291,18 @@ function prospectiveBenchmark(
   policy: PerformancePolicy,
 ): ProspectiveBenchmark {
   const window = completed.filter((entry) => entry.ageDays <= policy.windowDays);
+  // The adaptive side is the performance-weighted blend whether or not it was served.
+  // Scoring only the served blend latched a suspension shut: while suspended the
+  // served blend IS the equal blend, every new capture tied, and the verdict was
+  // decided by pre-suspension captures alone until they left the window 60 days
+  // later. Captures from before 3.2.0 carry no candidate and keep the served blend.
+  const adaptiveOf = (entry: CompletedCapture): number | null => {
+    const candidate = entry.capture.frozenBlend.candidateProbability ?? null;
+    return validProbability(candidate) ? candidate : entry.capture.frozenBlend.adaptiveProbability;
+  };
   const comparable = window.filter(
     (entry) =>
-      validProbability(entry.capture.frozenBlend.adaptiveProbability) &&
+      validProbability(adaptiveOf(entry)) &&
       validProbability(entry.capture.frozenBlend.equalProbability),
   );
   const score = (probabilityOf: (entry: CompletedCapture) => number | null): number | null => {
@@ -314,7 +323,7 @@ function prospectiveBenchmark(
     (provider: PrecipProviderId) =>
     (entry: CompletedCapture): number | null =>
       entry.capture.providers.find((candidate) => candidate.provider === provider)?.probability ?? null;
-  const adaptive = score((entry) => entry.capture.frozenBlend.adaptiveProbability);
+  const adaptive = score(adaptiveOf);
   const equal = score((entry) => entry.capture.frozenBlend.equalProbability);
   let status: ProspectiveBenchmark["status"] = "insufficient";
   if (comparable.length >= policy.minimumSamples && adaptive !== null && equal !== null) {
@@ -428,6 +437,18 @@ export function buildRecentPerformanceProfile(input: ProfileInput): RecentPerfor
     policy,
   });
 
+  const candidateWeights = evidenceReady
+    ? renormalize(
+      Object.fromEntries(
+        providers.map((provider) => [
+          provider.provider,
+          equal[provider.provider] +
+            rampProgress * (learned[provider.provider] - equal[provider.provider]),
+        ]),
+      ),
+    )
+    : null;
+
   let mode: RecentPerformanceProfile["mode"] = "equal-fallback";
   let reason: RecentPerformanceProfile["reason"] = "insufficient-evidence";
   let effectiveWeights = equal;
@@ -445,15 +466,7 @@ export function buildRecentPerformanceProfile(input: ProfileInput): RecentPerfor
   } else if (evidenceReady) {
     mode = rampProgress < 1 ? "ramping" : "learned";
     reason = rampProgress < 1 ? "ramping" : "learned";
-    effectiveWeights = renormalize(
-      Object.fromEntries(
-        providers.map((provider) => [
-          provider.provider,
-          equal[provider.provider] +
-            rampProgress * (learned[provider.provider] - equal[provider.provider]),
-        ]),
-      ),
-    );
+    effectiveWeights = candidateWeights!;
   }
 
   const asOfDate = koreanDate(input.asOf);
@@ -469,6 +482,7 @@ export function buildRecentPerformanceProfile(input: ProfileInput): RecentPerfor
     rampProgress,
     providers,
     effectiveWeights,
+    candidateWeights,
     prospectiveBenchmark: currentBenchmark,
     seed: seedProfile.providers,
     recentLeader: recentProbabilityLeader({

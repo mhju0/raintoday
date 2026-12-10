@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blendPrecipitation } from "./influence.ts";
+import { blendPrecipitation, candidatePrecipProbability } from "./influence.ts";
 import type {
   CapturedProviderForecast,
   PrecipProviderId,
@@ -190,4 +190,26 @@ test("a suspended benchmark still blends equally", () => {
   );
 
   assert.deepEqual(blend.influence, { "open-meteo": 0.5, kma: 0.5 });
+});
+
+test("a suspended profile serves equal but freezes the candidate blend", () => {
+  const forecasts = [forecast("open-meteo", 80), forecast("kma", 20)];
+  const suspended = {
+    ...profile("suspended", { "open-meteo": 0.5, kma: 0.5 }),
+    candidateWeights: { "open-meteo": 0.75, kma: 0.25 },
+  };
+
+  assert.equal(blendPrecipitation(forecasts, suspended).probability, 50);
+  assert.ok(Math.abs(candidatePrecipProbability(forecasts, suspended)! - 65) < 1e-9);
+});
+
+test("without candidate weights the candidate is the served blend", () => {
+  const forecasts = [forecast("open-meteo", 80), forecast("kma", 20)];
+  const learned = profile("learned", { "open-meteo": 0.75, kma: 0.25 });
+
+  assert.equal(
+    candidatePrecipProbability(forecasts, learned),
+    blendPrecipitation(forecasts, learned).probability,
+  );
+  assert.equal(candidatePrecipProbability(forecasts, null), 50);
 });

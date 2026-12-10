@@ -2,7 +2,7 @@ import { selectComparedForecasts } from "../providers/selection.ts";
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
 import type { ProviderSnapshot } from "../types.ts";
-import { blendPrecipitation } from "./influence.ts";
+import { blendPrecipitation, candidatePrecipProbability } from "./influence.ts";
 import { buildRecentPerformanceProfile, DEFAULT_PERFORMANCE_POLICY } from "./performance.ts";
 import type { PerformanceStore } from "./store.ts";
 import type {
@@ -113,6 +113,7 @@ export async function captureStationForecast(
     frozenBlend: {
       adaptiveProbability: adaptive.probability,
       equalProbability: equal.probability,
+      candidateProbability: candidatePrecipProbability(forecasts, profile),
       influence: adaptive.influence,
     },
   };
