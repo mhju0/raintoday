@@ -5,7 +5,6 @@ import {
   readGradesFromStore,
   readLocalForecast,
   readPerformanceEvidenceFromStore,
-  readRecordEvidence,
 } from "./localForecast.ts";
 import { captureStationForecast } from "./performance/capture.ts";
 import { InMemoryPerformanceStore } from "./performance/store.ts";
@@ -557,49 +556,41 @@ async function recordStore() {
   return store;
 }
 
-test("record readers share station history, preserve distance and read time, and isolate cohorts", async () => {
-  const store = await recordStore();
-  const first = new Date("2026-08-31T09:00:00+09:00");
-  const nearby = createForecastLocation({ name: "서울", latitude: 37.5665, longitude: 126.978 });
-  const further = createForecastLocation({ name: "강남", latitude: 37.5006, longitude: 127.0364 });
-  const [a, b] = await Promise.all([
-    readRecordEvidence(nearby, "06", first, store),
-    readRecordEvidence(further, "06", first, store),
-  ]);
-  assert.equal(a.evidence.station?.id, "108");
-  assert.equal(b.evidence.station?.id, "108");
-  assert.notEqual(a.evidence.station?.distanceKm, b.evidence.station?.distanceKm);
-  assert.equal(a.evidence.profile, b.evidence.profile);
-  assert.deepEqual([store.catalogReads, store.liveReads, store.seedReads], [1, 1, 1]);
+const seoul = createForecastLocation({ name: "서울", latitude: 37.5665, longitude: 126.978 });
+const busan = createForecastLocation({ name: "부산", latitude: 35.1047, longitude: 129.032 });
 
-  const later = new Date(first.getTime() + 4 * 60_000);
-  const warm = await readRecordEvidence("108", "06", later, store);
-  assert.equal(warm.readAt.getTime(), first.getTime());
-  assert.equal(warm.evidence.station?.distanceKm, 0);
-  assert.deepEqual([store.catalogReads, store.liveReads, store.seedReads], [1, 1, 1]);
-  const otherCohort = await readRecordEvidence("108", "18", later, store);
-  assert.equal(otherCohort.readAt.getTime(), later.getTime());
-  const otherStation = await readRecordEvidence("159", "06", later, store);
-  assert.equal(otherStation.evidence.station?.id, "159");
+function evidence(store: PerformanceStore | null, now: Date, cohort: "06" | "18" = "06", location = seoul) {
+  return readPerformanceEvidenceFromStore(store, location, null, cohort, now);
+}
+
+test("overlapping forecasts share only matching station history and retain request distances", async () => {
+  const store = await recordStore();
+  const now = new Date("2026-08-31T09:00:00+09:00");
+  const further = createForecastLocation({ name: "강남", latitude: 37.5006, longitude: 127.0364 });
+  const [a, b, evening, south] = await Promise.all([
+    evidence(store, now), evidence(store, now, "06", further),
+    evidence(store, now, "18"), evidence(store, now, "06", busan),
+  ]);
+  assert.equal(a.station?.id, "108");
+  assert.equal(b.station?.id, "108");
+  assert.notEqual(a.station?.distanceKm, b.station?.distanceKm);
+  assert.equal(a.profile, b.profile);
+  assert.notEqual(a.profile, evening.profile);
+  assert.equal(south.station?.id, "159");
   assert.deepEqual([store.catalogReads, store.liveReads, store.seedReads], [1, 3, 3]);
-  const missing = await readRecordEvidence("none", "06", later, store);
-  assert.equal(missing.evidence.reason, "no-eligible-station");
-  assert.equal(missing.evidence.station, null);
+  await evidence(store, now);
+  assert.deepEqual([store.catalogReads, store.liveReads, store.seedReads], [2, 4, 4]);
 });
 
-test("record cache expires and is isolated between stores and Korean calendar days", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-08-31T09:00:00+09:00") });
+test("simultaneous evidence reads isolate stores and Korean calendar days", async () => {
   const store = await recordStore();
-  const first = await readRecordEvidence("108", "06", new Date(), store);
-  t.mock.timers.tick(10 * 60_000 + 1);
-  const expired = await readRecordEvidence("108", "06", new Date(), store);
-  assert.notEqual(expired.readAt.getTime(), first.readAt.getTime());
+  const other = await recordStore();
+  const before = new Date("2026-08-31T23:59:59+09:00");
+  const after = new Date(before.getTime() + 1000);
+  const [a, b] = await Promise.all([evidence(store, before, "18"), evidence(store, after, "18"), evidence(other, after, "18")]);
+  assert.notEqual(a.profile?.windowEnd, b.profile?.windowEnd);
   assert.deepEqual([store.catalogReads, store.liveReads, store.seedReads], [2, 2, 2]);
-  const separate = await recordStore();
-  await readRecordEvidence("108", "06", new Date(), separate);
-  assert.equal(separate.liveReads, 1);
-  await readRecordEvidence("108", "06", new Date("2026-09-01T09:00:00+09:00"), store);
-  assert.equal(store.liveReads, 3);
+  assert.equal(other.liveReads, 1);
 });
 
 test("live and seed history reads start together", async () => {
@@ -609,7 +600,7 @@ test("live and seed history reads start together", async () => {
   const gate = new Promise<void>((resolve) => { release = resolve; });
   store.loadCompletedComparisons = async () => { started.push("live"); await gate; return []; };
   store.loadSeedComparisons = async () => { started.push("seed"); await gate; return []; };
-  const read = readRecordEvidence("108", "06", new Date("2026-08-31T09:00:00+09:00"), store);
+  const read = evidence(store, new Date("2026-08-31T09:00:00+09:00"));
   await new Promise<void>((resolve) => setImmediate(resolve));
   try { assert.deepEqual(started.sort(), ["live", "seed"]); }
   finally { release(); await read; }
@@ -617,31 +608,30 @@ test("live and seed history reads start together", async () => {
 
 test("unavailable record stores and retired stations never invent evidence", async () => {
   const now = new Date("2026-08-31T09:00:00+09:00");
-  assert.equal((await readRecordEvidence("108", "06", now, null)).evidence.reason, "database-not-configured");
+  assert.equal((await evidence(null, now)).reason, "database-not-configured");
   const store = await recordStore();
   store.loadSeedComparisons = async () => { throw new Error("offline"); };
-  const fault = await readRecordEvidence("108", "06", now, store);
-  assert.equal(fault.evidence.reason, "database-unavailable");
-  assert.equal(fault.evidence.profile, null);
+  const fault = await evidence(store, now);
+  assert.equal(fault.reason, "database-unavailable");
+  assert.equal(fault.profile, null);
   const retired = await recordStore();
   await retired.syncStations([{ id: "159", name: "부산", network: "ASOS", latitude: 35.1047,
     longitude: 129.032, elevationM: 69.6, activeFrom: "2026-01-01", activeTo: null }], "2026-08-20");
-  assert.equal((await readRecordEvidence("108", "06", now, retired)).evidence.reason, "no-eligible-station");
+  assert.equal((await evidence(retired, now)).reason, "no-eligible-station");
 });
 
 test("a failed record refresh reports a fault rather than a stale verdict, then recovers", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-08-31T09:00:00+09:00") });
   const store = await recordStore();
-  await readRecordEvidence("108", "06", new Date(), store);
+  await evidence(store, new Date());
   t.mock.timers.tick(10 * 60_000 + 1);
   const loadSeed = store.loadSeedComparisons.bind(store);
   store.loadSeedComparisons = async () => { throw new Error("offline"); };
-  const failed = await readRecordEvidence("108", "06", new Date(), store);
-  assert.equal(failed.evidence.reason, "database-unavailable");
-  assert.equal(failed.evidence.profile, null);
+  const failed = await evidence(store, new Date());
+  assert.equal(failed.reason, "database-unavailable");
+  assert.equal(failed.profile, null);
   store.loadSeedComparisons = loadSeed;
-  t.mock.timers.tick(30_001);
-  assert.equal((await readRecordEvidence("108", "06", new Date(), store)).evidence.status, "collecting");
+  assert.equal((await evidence(store, new Date())).status, "collecting");
 });
 
 test("serving and capture share compared-provider eligibility without hiding unavailable rows", async () => {
