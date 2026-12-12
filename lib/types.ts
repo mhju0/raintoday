@@ -134,6 +134,8 @@ export interface ProviderSnapshot {
   status: WeatherProviderStatus;
   current: CurrentWeather | null;
   hourly: HourlyForecast[];
+  /** Earlier hour-ending amounts in this response, for the current block only. */
+  elapsedBlockHours?: HourlyForecast[];
   daily: DailyForecast[];
 }
 

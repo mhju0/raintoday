@@ -7,7 +7,7 @@ import type {
   DailyForecast,
   HourlyForecast,
 } from "../types";
-import { HOURLY_HORIZON_HOURS } from "./base.ts";
+import { forecastHours } from "./base.ts";
 import { createWeatherProvider } from "./read.ts";
 
 /**
@@ -55,6 +55,7 @@ interface OpenMeteoResponse {
 interface Snapshot {
   current: CurrentWeather;
   hourly: HourlyForecast[];
+  elapsedBlockHours: HourlyForecast[];
   daily: DailyForecast[];
 }
 
@@ -188,10 +189,8 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     isDay: typeof data.current.is_day === "number" ? data.current.is_day === 1 : null,
     weatherCode: data.current.weather_code ?? null,
   };
-  const hourly: HourlyForecast[] = data.hourly.time
-    .slice(startIdx, startIdx + HOURLY_HORIZON_HOURS)
-    .map((t, i) => {
-      const idx = startIdx + i;
+  const { hourly, elapsedBlockHours } = forecastHours(
+    data.hourly.time, nowMs, (t) => Date.parse(toKstIso(t)), (t, idx) => {
       const amount = hourlyAmounts.get(t) ?? null;
       return {
         time: toKstIso(t),
@@ -203,7 +202,8 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
         humidity: data.hourly.relative_humidity_2m[idx],
         condition: conditionFromWmoCode(data.hourly.weather_code[idx]),
       };
-    });
+    },
+  );
 
   const daily: DailyForecast[] = data.daily.time.map((date, i) => ({
     date,
@@ -216,7 +216,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     precipitationAmount: data.daily.precipitation_sum?.[i] ?? null,
   }));
 
-  return { current, hourly, daily };
+  return { current, hourly, elapsedBlockHours, daily };
 }
 
 export const openMeteoProvider = createWeatherProvider({

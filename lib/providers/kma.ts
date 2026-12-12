@@ -4,10 +4,9 @@ import { CACHE_TTL_MS } from "../providerCache.ts";
 import type {
   CurrentWeather,
   DailyForecast,
-  HourlyForecast,
 } from "../types";
 import { amountFromKmaPcp, amountRangeFromKmaPcp, conditionFromKma } from "./kma-mapping.ts";
-import { HOURLY_HORIZON_HOURS, type NormalizedForecast } from "./base.ts";
+import { forecastHours, type NormalizedForecast } from "./base.ts";
 import { createWeatherProvider } from "./read.ts";
 
 /**
@@ -263,22 +262,23 @@ async function fetchSnapshot(location: ForecastLocation): Promise<NormalizedFore
     byHour.set(key, slot);
   }
 
-  const hourly: HourlyForecast[] = [...byHour.entries()]
+  const rows = [...byHour.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, v]) => ({ key, v, time: kstIso(key.slice(0, 8), key.slice(8)) }))
-    .filter(({ time, v }) => Date.parse(time) >= nowMs - 30 * 60 * 1000 && v.TMP !== undefined)
-    .slice(0, HOURLY_HORIZON_HOURS)
-    .map(({ time, v }) => ({
-      time,
-      temperature: Number(v.TMP),
-      precipitationProbability: num(v.POP),
-      // 1시간 강수량 for the hour ending at the stamp; a band is kept only as a band.
-      precipitationAmount: amountFromKmaPcp(v.PCP),
-      precipitationAmountRange: amountRangeFromKmaPcp(v.PCP),
-      windSpeed: num(v.WSD) !== null ? Math.round(Number(v.WSD) * 3.6 * 10) / 10 : null,
-      humidity: num(v.REH),
-      condition: conditionFromKma(Number(v.PTY ?? 0), Number(v.SKY ?? 0)),
-    }));
+    .filter(({ v }) => v.TMP !== undefined);
+  const { hourly, elapsedBlockHours } = forecastHours(
+    rows, nowMs, ({ time }) => Date.parse(time), ({ time, v }) => ({
+        time,
+        temperature: Number(v.TMP),
+        precipitationProbability: num(v.POP),
+        // 1시간 강수량 for the hour ending at the stamp; a band is kept only as a band.
+        precipitationAmount: amountFromKmaPcp(v.PCP),
+        precipitationAmountRange: amountRangeFromKmaPcp(v.PCP),
+        windSpeed: num(v.WSD) !== null ? Math.round(Number(v.WSD) * 3.6 * 10) / 10 : null,
+        humidity: num(v.REH),
+        condition: conditionFromKma(Number(v.PTY ?? 0), Number(v.SKY ?? 0)),
+    }),
+  );
 
   // --- daily: aggregate forecast days that carry TMN/TMX ---
   const byDate = new Map<string, Record<string, string>[]>();
@@ -330,7 +330,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<NormalizedFore
     condition: pty > 0 ? conditionFromKma(pty, 0) : (hourly[0]?.condition ?? "unknown"),
   };
 
-  return { current, hourly, daily, forecastIssuedAt: issuedAt };
+  return { current, hourly, elapsedBlockHours, daily, forecastIssuedAt: issuedAt };
 }
 
 export const kmaProvider = createWeatherProvider({

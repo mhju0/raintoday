@@ -7,7 +7,7 @@ import type {
   HourlyForecast,
   WeatherCondition,
 } from "../types";
-import { HOURLY_HORIZON_HOURS } from "./base.ts";
+import { forecastHours } from "./base.ts";
 import { createWeatherProvider } from "./read.ts";
 
 /**
@@ -147,6 +147,7 @@ interface VcResponse {
 interface Snapshot {
   current: CurrentWeather;
   hourly: HourlyForecast[];
+  elapsedBlockHours: HourlyForecast[];
   daily: DailyForecast[];
 }
 
@@ -204,22 +205,19 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
   // Hours are nested per day; flatten, then keep from the current hour onward as
   // every other provider here does.
   const nowMs = Date.now();
-  const hourly: HourlyForecast[] = days
-    .flatMap((day) => day.hours ?? [])
-    .filter((hour) => hour.datetimeEpoch * 1_000 >= nowMs - 30 * 60 * 1_000)
-    .slice(0, HOURLY_HORIZON_HOURS)
-    .map(
-      (hour): HourlyForecast => ({
-        time: unixToKstIso(hour.datetimeEpoch),
-        temperature: hour.temp,
-        // Already 0–100 — do not divide.
-        precipitationProbability: finiteOrNull(hour.precipprob),
-        precipitationAmount: finiteOrNull(hour.precip),
-        windSpeed: finiteOrNull(hour.windspeed),
-        humidity: finiteOrNull(hour.humidity),
-        condition: conditionFrom(hour.icon, hour.preciptype),
-      }),
-    );
+  const { hourly, elapsedBlockHours } = forecastHours(
+    days.flatMap((day) => day.hours ?? []), nowMs, (hour) => hour.datetimeEpoch * 1000,
+    (hour): HourlyForecast => ({
+      time: unixToKstIso(hour.datetimeEpoch),
+      temperature: hour.temp,
+      // Already 0–100 — do not divide.
+      precipitationProbability: finiteOrNull(hour.precipprob),
+      precipitationAmount: finiteOrNull(hour.precip),
+      windSpeed: finiteOrNull(hour.windspeed),
+      humidity: finiteOrNull(hour.humidity),
+      condition: conditionFrom(hour.icon, hour.preciptype),
+    }),
+  );
 
   const daily: DailyForecast[] = days.map(
     (day): DailyForecast => ({
@@ -235,7 +233,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     }),
   );
 
-  return { current, hourly, daily };
+  return { current, hourly, elapsedBlockHours, daily };
 }
 
 export const visualCrossingProvider = createWeatherProvider({

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAnswerBlocks } from "./answerBlocks.ts";
-import { HOURLY_HORIZON_HOURS } from "../providers/base.ts";
+import { forecastHours, HOURLY_HORIZON_HOURS } from "../providers/base.ts";
 import type { HourlyForecast, ProviderSnapshot } from "../types.ts";
 
 const TODAY = "2026-12-04";
@@ -126,4 +126,19 @@ test("a stale service is listed with nulls and leaves the mean to the others", (
 test("adapters keep enough hours for tomorrow's last block from any hour of today", () => {
   // At 00:xx KST, tomorrow's 21–24 block needs the hour-ending stamp at 00:00 two days on: 49 entries.
   assert.ok(HOURLY_HORIZON_HOURS >= 49);
+});
+
+test("a fresh response retains the full current total without reviving elapsed chances", () => {
+  const rows = series(12, (index) => index === 12 ? 90 : 20, () => 1);
+  for (const minutes of [80, 100, 170]) {
+    const now = new Date(Date.parse(stamp(TODAY, 12)) + minutes * 60_000);
+    const { hourly, elapsedBlockHours } = forecastHours(rows, +now, (row) => Date.parse(row.time), (row) => row);
+    const source = { ...snapshot("open-meteo", hourly), elapsedBlockHours };
+    const block = buildAnswerBlocks([source], now)[0].blocks[4];
+    assert.equal(block.amountMm, 3);
+    assert.equal(block.probability, minutes === 80 ? 90 : 20);
+    if (minutes > 90) {
+      assert.equal(buildAnswerBlocks([snapshot("open-meteo", hourly)], now)[0].blocks[4].amountMm, null);
+    }
+  }
 });
