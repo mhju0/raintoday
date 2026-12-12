@@ -5,6 +5,8 @@ import {
   asOfLine,
   blockClock,
   describeRainWindow,
+  forecastRange,
+  hourlyEnd,
   hourLabel,
   mmText,
   percentText,
@@ -68,9 +70,9 @@ function block(startHour: number, probability: number | null): AnswerBlock {
 
 test("the rain window names the strong hours, or the umbrella hours when none are strong", () => {
   const strong = [0, 3, 6, 9, 12, 15, 18, 21].map((h, i) => block(h, [20, 22, 30, 45, 72, 85, 70, 38][i]));
-  assert.deepEqual(describeRainWindow(strong), { words: "오후부터 저녁까지 비가 와요", window: "오후 12시 ~ 오후 9시" });
+  assert.deepEqual(describeRainWindow(strong), { words: "오후부터 저녁까지 비가 올 가능성이 높아요", window: "오후 12시 ~ 오후 9시" });
   const mild = [0, 3, 6, 9, 12, 15, 18, 21].map((h, i) => block(h, [5, 5, 10, 40, 45, 20, 10, 5][i]));
-  assert.deepEqual(describeRainWindow(mild), { words: "오전부터 오후까지 비가 와요", window: "오전 9시 ~ 오후 3시" });
+  assert.deepEqual(describeRainWindow(mild), { words: "오전부터 오후까지 비가 올 수 있어요", window: "오전 9시 ~ 오후 3시" });
   const dry = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => block(h, 8));
   assert.deepEqual(describeRainWindow(dry), { words: "비 소식 없어요", window: null });
 });
@@ -115,4 +117,20 @@ test("a recent day is judged against the umbrella line, and unknown without a re
   assert.equal(recentVerdict(day(34, false)), "right");
   assert.equal(recentVerdict(day(null, true)), "unknown");
   assert.equal(recentVerdict(day(50, null)), "unknown");
+});
+
+test("separate showers never bridge low, unknown or absent blocks", () => {
+  for (const middle of [[block(9, 30)], [block(9, null)], []]) {
+    assert.deepEqual(describeRainWindow([block(6, 60), ...middle, block(12, 70)]),
+      { words: "아침, 오후에 비가 올 가능성이 높아요", window: null });
+  }
+});
+
+test("range labels follow the supplied dates and last available KST block", () => {
+  assert.equal(forecastRange("2026-12-29", "2027-01-04"), "12월 29일 ~ 1월 4일");
+  assert.equal(forecastRange("2026-12-31", "2026-12-31"), "12월 31일");
+  const now = Date.parse("2026-12-04T17:59:00+09:00");
+  assert.equal(hourlyEnd(block(12, 10), now), "내일 오후 3시까지");
+  assert.equal(hourlyEnd(block(0, 10), now), "내일 오전 3시까지");
+  assert.equal(hourlyEnd(block(21, 10), Date.parse("2026-12-05T00:00:00+09:00")), "오늘 자정까지");
 });

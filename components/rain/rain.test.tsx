@@ -174,7 +174,7 @@ test("the answer is the blend's chance, the umbrella line and the printed percen
   await app.clickText(".tabs button", "내일");
   assert.match(app.text(), /우산 꼭 챙기세요/);
   assert.equal(app.container.querySelector(".big:not(.inactive-day)")?.textContent, "78%");
-  assert.match(app.text(), /오후부터 저녁까지 비가 와요/);
+  assert.match(app.text(), /오후부터 저녁까지 비가 올 가능성이 높아요/);
   await app.unmount();
 });
 
@@ -216,7 +216,10 @@ test("the 3-hour gauges start at the current block, roll into tomorrow and open 
   const app = await mount({ path: `/${SEOUL_QUERY}` });
   const tanks = [...app.container.querySelectorAll<HTMLElement>(".gc")];
   assert.equal(tanks.length, 8);
-  assert.match(app.text(), /앞으로 24시간/);
+  assert.match(app.text(), /내일 오후 3시까지/);
+  assert.match(app.text(), /점선은 60%예요/);
+  assert.match(app.text(), /앞으로 7일/);
+  assert.match(app.text(), /12월 4일 ~ 10일/);
   assert.equal(app.container.querySelectorAll(".gc.past").length, 0, "past blocks leave the strip");
   assert.equal(app.container.querySelector(".gc .nt")?.textContent, "지금", "the block the clock is in comes first");
   assert.equal(app.container.querySelector(".gc .gt")?.textContent, "15–18시", "each block names its range");

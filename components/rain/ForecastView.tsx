@@ -9,7 +9,10 @@ import { describeForecastLocationSelection } from "@/lib/locationPrecision";
 import {
   blockClock,
   describeRainWindow,
+  forecastRange,
+  hourlyEnd,
   hourLabel,
+  UMBRELLA_STRONG,
   mmText,
   monthDayWeekday,
   percentText,
@@ -311,7 +314,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           comparisonTriggerRef.current?.focus();
         }}>
           <div className="sech">
-            <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
+            <h2 id="h-hours">{rolling ? hourlyEnd(live[live.length - 1].block, now) : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
           </div>
           {strip.length > 0 ? (
@@ -322,7 +325,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
               }} />
               <div className="gleg">
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
-                <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
+                <p>점선은 {UMBRELLA_STRONG}%예요. 이때부터는 우산을 꼭 챙기세요.</p>
               </div>
               <div id="cmp-block" ref={comparisonRef}>
                 {opened ? (
@@ -345,8 +348,8 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
         <section className="blk" aria-labelledby="h-week">
           <div className="sech">
-            <h2 id="h-week">이번 주</h2>
-            <p>한 줄이 하루예요</p>
+            <h2 id="h-week">앞으로 {days.length}일</h2>
+            <p>{forecastRange(days[0].day.date, days[days.length - 1].day.date)}</p>
           </div>
           <ul className="week">
             {days.map((entry, index) => {
