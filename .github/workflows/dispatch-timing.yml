@@ -1,0 +1,20 @@
+name: dispatch-timing
+run-name: "Timing probe ${{ inputs.slot || 'registration' }}"
+on:
+  push:
+    branches: [trial/dispatch-20261212]
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Intended KST date and time
+        type: string
+        required: true
+permissions: {}
+jobs:
+  clock:
+    if: github.ref == 'refs/heads/trial/dispatch-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Print runner time only
+        run: date -u '+%FT%TZ'
