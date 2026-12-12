@@ -794,3 +794,19 @@ test("lead time is reported in whole hours, not scheduling noise", () => {
     assert.equal(value, Math.trunc(value), "an hour figure must not carry minutes of false precision");
   }
 });
+
+test("older comparisons cannot sustain eligibility or accelerate the ramp after a gap", () => {
+  for (const recent of [5, 29, 30, 45, 60]) {
+    const data = series({
+      days: 120 - recent,
+      skip: (age) => age > recent && age <= 60,
+      probability: (id, _age, wet) => id === "kma" ? 50 : wet ? 90 : 10,
+    });
+    const profile = buildRecentPerformanceProfile({ stationId: "108", cohort: "06", ...data, asOf: AS_OF });
+    for (const provider of profile.providers) {
+      assert.equal(provider.sampleCount, recent);
+      assert.equal(provider.eligible, recent >= 30);
+    }
+    assert.equal(profile.mode, recent < 30 ? "equal-fallback" : recent < 60 ? "ramping" : "learned");
+  }
+});

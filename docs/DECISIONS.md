@@ -1910,3 +1910,14 @@ ramping, against 35. Pooled over each station's last 60 captures (11,640), the B
 are 0.0776 for the candidate, 0.0784 for equal and 0.0781 for the served blend. The replay
 is approximate: observation timing and provider gaps in the reloaded rows differ slightly
 from what each capture saw.
+
+## 2026-12-12 — Recent maturity and published rain calls
+
+Apply [ADR 0013](adr/0013-recent-maturity.md) to tomorrow's provider maturity.
+Keep the projection cap, normalization over available providers, cohort 18
+before 06:00 KST, and the hourly switch criteria. Grades remain display-only.
+
+The 35% small-umbrella call, seven-day verdict, hit rate and false-positive
+rate use the same rounded whole percent. A raw 34.5% counts as 35%. Brier
+scores still use raw probabilities. The separate 50% diagnostic in provider
+performance is unchanged. Do not rewrite frozen forecasts.

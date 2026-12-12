@@ -171,7 +171,7 @@ export interface PerformanceSlice {
 
 export interface ProviderRecentPerformance {
   provider: PrecipProviderId;
-  /** Comparable completed captures in the bounded maturity set. */
+  /** Comparable captures in the operating window, capped at full influence. */
   sampleCount: number;
   /** Comparable captures inside the operating lookback. */
   windowSampleCount: number;

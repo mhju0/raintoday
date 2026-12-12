@@ -101,7 +101,7 @@ test("completed comparison reads return only the latest requested evidence", asy
   );
 });
 
-test("bounded comparison reads preserve maturity for an intermittent provider", async () => {
+test("bounded reads retain intermittent history but only recent dates count toward maturity", async () => {
   const store = new InMemoryPerformanceStore();
   const start = Date.UTC(2026, 3, 1);
   for (let index = 0; index < 120; index += 1) {
@@ -130,12 +130,14 @@ test("bounded comparison reads preserve maturity for an intermittent provider", 
     asOf: new Date(start + 120 * 86_400_000),
   });
 
-  assert.equal(
-    profile.providers.find((provider) => provider.provider === "kma")?.sampleCount,
-    60,
-  );
+  const kmaRows = comparisons.filter(({ capture }) => capture.providers.some((row) => row.provider === "kma"));
+  assert.equal(kmaRows.length, 60);
+  const kma = profile.providers.find((provider) => provider.provider === "kma");
+  assert.equal(kma?.sampleCount, 30);
+  assert.equal(kma?.windowSampleCount, 30);
+  assert.equal(kma?.eligible, true);
   assert.ok(profile.providers.every((provider) => provider.sampleCount <= 60));
-  assert.equal(profile.mode, "learned");
+  assert.equal(profile.mode, "ramping");
 });
 
 test("station catalog sync closes stations missing from the next active catalog", async () => {
