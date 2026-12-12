@@ -188,12 +188,11 @@ function buildForecastDay(
   date: string,
   snapshots: readonly ProviderSnapshot[],
   profile: RecentPerformanceProfile | null,
-): LocalForecastDay | null {
+) {
   const { rows, forecasts } = selectComparedForecasts(snapshots, date);
   const primary = rows.find((row) => row.available) ?? rows.find((row) => row.amountMm !== null);
-  if (!primary) return null;
   const blend = blendPrecipitation(forecasts, profile);
-  return {
+  const day: LocalForecastDay | null = primary ? {
     date,
     precipitationProbability: blend.probability,
     probabilityProviderCount: forecasts.length,
@@ -210,7 +209,8 @@ function buildForecastDay(
       // Display only: the blend still takes amounts from providers with a chance.
       amountMm: row.amountMm,
     })),
-  };
+  } : null;
+  return { day, rows, influence: blend.influence };
 }
 
 async function readAllForecasts(location: ForecastLocation): Promise<ProviderSnapshot[]> {
@@ -405,12 +405,12 @@ export async function readLocalForecast(
   const gradesPromise = performancePromise.then((evidence) => readGrades(evidence, now, gradesReader));
   const [snapshots, performance, grades] = await Promise.all([snapshotsPromise, performancePromise, gradesPromise]);
   const targetDate = nextCalendarDate(now);
-  const { rows: providerRows, forecasts } = selectComparedForecasts(snapshots, targetDate);
   // Learned influence is evidence for one cohort's next day, so only the target
   // date operates under the profile; later outlook days stay on Equal Fallback.
   const operatingProfile =
     performance.status === "active" ? performance.profile : null;
-  const effectiveInfluence = blendPrecipitation(forecasts, operatingProfile).influence;
+  const { day: tomorrow, rows: providerRows, influence: effectiveInfluence } =
+    buildForecastDay(targetDate, snapshots, operatingProfile);
   const outlook = Array.from(
     new Set(
       snapshots.filter(isFreshProvider).flatMap((snapshot) => snapshot.daily.map((day) => day.date))
@@ -420,10 +420,10 @@ export async function readLocalForecast(
     .sort()
     .slice(0, 7)
     .flatMap((date) => {
-      const day = buildForecastDay(date, snapshots, date === targetDate ? operatingProfile : null);
+      const day = date === targetDate ? tomorrow : buildForecastDay(date, snapshots, null).day;
       return day ? [day] : [];
     });
-  const recommendation = outlook.find((day) => day.date === targetDate) ?? {
+  const recommendation = tomorrow ?? {
     date: targetDate,
     precipitationProbability: null,
     precipitationAmountMm: null,
@@ -435,7 +435,7 @@ export async function readLocalForecast(
   const currentSource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.current !== null);
   const hourlySource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.hourly.length > 0);
   // Equal weighting on purpose — see the `today` field docs.
-  const today = buildForecastDay(koreanDate(now), snapshots, null);
+  const today = buildForecastDay(koreanDate(now), snapshots, null).day;
   return {
     generatedAt: now.toISOString(),
     location: input.location,
