@@ -371,6 +371,15 @@ test("search: short queries, empty results and rate limits each have a message",
   await app.unmount();
 });
 
+test("a gap in published dates does not imply consecutive forecast coverage", async () => {
+  const forecast = seoulForecast();
+  forecast.week = forecast.week.filter((day) => day.date !== "2026-12-06");
+  const app = await mount({ path: `/${SEOUL_QUERY}`, respond: () => json(forecast) });
+  assert.equal(app.container.querySelector("#h-week")?.textContent, "날짜별 예보");
+  assert.match(app.text(), /12월 4일 ~ 10일/);
+  await app.unmount();
+});
+
 test("a response from yesterday says the date changed and offers a fresh load", async () => {
   mock.timers.setTime(Date.parse("2026-12-05T00:30:00+09:00"));
   try {

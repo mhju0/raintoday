@@ -18,6 +18,7 @@ import {
   percentText,
   rollingBlocks,
   serviceCount,
+  shiftDate,
   type StripBlock,
   shownPercent,
   umbrellaCopy,
@@ -219,7 +220,9 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const answerDays = tabs.length ? tabs : [selected];
   const description = describeForecastLocationSelection(location.selection);
   const todayDate = days[0]?.day.date;
-  const dateChanged = todayDate !== undefined && kstStamp(now).slice(0, 10) > todayDate;
+  const currentDate = kstStamp(now).slice(0, 10);
+  const dateChanged = todayDate !== undefined && currentDate > todayDate;
+  const consecutive = days.every(({ day }, index) => day.date === shiftDate(currentDate, -index));
   // A stale or silent service is already out of the blocks; say so rather than let the page look complete.
   const degraded = (forecast.hourlyComparison?.sources ?? []).filter((source) => source.status !== "fresh").length;
   const query = placeQuery(location);
@@ -348,7 +351,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
         <section className="blk" aria-labelledby="h-week">
           <div className="sech">
-            <h2 id="h-week">{dateChanged ? "날짜별 예보" : `앞으로 ${days.length}일`}</h2>
+            <h2 id="h-week">{consecutive ? `앞으로 ${days.length}일` : "날짜별 예보"}</h2>
             <p>{forecastRange(days[0].day.date, days[days.length - 1].day.date)}</p>
           </div>
           <ul className="week">
