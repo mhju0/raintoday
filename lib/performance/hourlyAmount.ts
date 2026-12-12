@@ -9,10 +9,8 @@ import type {
 
 /**
  * Scores how well each provider forecast rain amounts in the Morning and Evening
- * Captures, in fixed KST 3-hour blocks, and turns that into amount weights for the
- * ribbon's average. Nothing served reads it yet: the served hourly blend waits for
- * the replay, and the weights for the switch rule below. Decision 2026-10-28
- * "The ribbon's rain amount is an average weighted by amount accuracy".
+ * Captures, in fixed KST 3-hour blocks. Serving and grading share the block
+ * helpers. The amount weights remain offline pending the 2026-10-28 switch rule.
  */
 
 /** Which hour a provider's stamp names: the one ending at `HH:00`, or the one starting then. */
