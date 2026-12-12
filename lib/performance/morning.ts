@@ -66,10 +66,8 @@ function validProbability(value: number | null | undefined): value is number {
 
 /**
  * The provider hours from the window's first hour to midnight on `targetDate`, as
- * stamped. The stamp at the next date's 00:00 is kept too: Open-Meteo and KMA stamp
- * the hour that ends then, so it is the day's last hour for them, while Pirate
- * Weather stamps the hour that starts then. Grading maps each provider's stamps to
- * observation hours by its own convention (docs/research/hourly-forecast-blending.md).
+ * stamped. All four captured providers are read as hour-ending, so the next
+ * date's 00:00 closes this date. See DOCUMENTED_HOUR_STAMPS in hourlyAmount.ts.
  */
 export function morningWindowHours(
   snapshot: ProviderSnapshot,

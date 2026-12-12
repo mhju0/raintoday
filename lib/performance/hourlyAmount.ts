@@ -397,7 +397,7 @@ export function amountWeights(
 }
 
 export interface AmountSwitchVerdict {
-  /** True only when every condition below holds; until then the ribbon uses the plain average. */
+  /** True only when every condition below holds; serving uses the plain average until activation. */
   ready: boolean;
   days: number;
   wetStationDays: number;
