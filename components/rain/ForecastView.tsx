@@ -9,12 +9,16 @@ import { describeForecastLocationSelection } from "@/lib/locationPrecision";
 import {
   blockClock,
   describeRainWindow,
+  forecastRange,
+  hourlyEnd,
   hourLabel,
+  UMBRELLA_STRONG,
   mmText,
   monthDayWeekday,
   percentText,
   rollingBlocks,
   serviceCount,
+  shiftDate,
   type StripBlock,
   shownPercent,
   umbrellaCopy,
@@ -216,7 +220,9 @@ export function ForecastView({ forecast, location, receivedAt }: {
   const answerDays = tabs.length ? tabs : [selected];
   const description = describeForecastLocationSelection(location.selection);
   const todayDate = days[0]?.day.date;
-  const dateChanged = todayDate !== undefined && kstStamp(now).slice(0, 10) > todayDate;
+  const currentDate = kstStamp(now).slice(0, 10);
+  const dateChanged = todayDate !== undefined && currentDate > todayDate;
+  const consecutive = days.every(({ day }, index) => day.date === shiftDate(currentDate, -index));
   // A stale or silent service is already out of the blocks; say so rather than let the page look complete.
   const degraded = (forecast.hourlyComparison?.sources ?? []).filter((source) => source.status !== "fresh").length;
   const query = placeQuery(location);
@@ -311,7 +317,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           comparisonTriggerRef.current?.focus();
         }}>
           <div className="sech">
-            <h2 id="h-hours">{rolling ? "앞으로 24시간" : `${day.label} 시간대별`}</h2>
+            <h2 id="h-hours">{rolling ? hourlyEnd(live[live.length - 1].block, now) : `${day.label} 시간대별`}</h2>
             <p>3시간마다 비 올 확률과 강수량</p>
           </div>
           {strip.length > 0 ? (
@@ -322,7 +328,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
               }} />
               <div className="gleg">
                 <p>물이 찬 높이가 비 올 확률이에요.</p>
-                <p>점선 위로 차오르면 우산을 꼭 챙기세요.</p>
+                <p>점선은 {UMBRELLA_STRONG}%예요. 이때부터는 우산을 꼭 챙기세요.</p>
               </div>
               <div id="cmp-block" ref={comparisonRef}>
                 {opened ? (
@@ -345,8 +351,8 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
         <section className="blk" aria-labelledby="h-week">
           <div className="sech">
-            <h2 id="h-week">이번 주</h2>
-            <p>한 줄이 하루예요</p>
+            <h2 id="h-week">{consecutive ? `앞으로 ${days.length}일` : "날짜별 예보"}</h2>
+            <p>{forecastRange(days[0].day.date, days[days.length - 1].day.date)}</p>
           </div>
           <ul className="week">
             {days.map((entry, index) => {

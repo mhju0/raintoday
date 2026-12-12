@@ -63,7 +63,7 @@ main{position:relative;z-index:2}
 /* landing */
 .landing{min-height:calc(100vh - 5rem);min-height:calc(100svh - 5rem);display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:clamp(1.5rem,5vh,3.5rem);container:landing / inline-size}
 .landing h1{font-size:clamp(2.15rem,6.4vw,5rem);font-weight:800;letter-spacing:-.045em;line-height:1.1;max-width:14em}
-.landing .lede{margin-top:1rem;font-size:clamp(1.05rem,1.6vw,1.3rem);max-width:30em;font-weight:500}
+.landing .lede{text-wrap:balance;margin-top:1rem;font-size:clamp(1.05rem,1.6vw,1.3rem);max-width:30em;font-weight:500}
 .search{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:clamp(1.5rem,4vh,2.5rem);max-width:40rem}
 .field{position:relative;flex:1 1 15rem;min-width:0;display:flex;background:var(--card);border-radius:999px;box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(10,37,64,.35);min-height:3.5rem}
 .field input{flex:1;min-width:0;border:0;background:transparent;padding:0 1.2rem;font-size:1.05rem;border-radius:999px;outline-offset:2px}

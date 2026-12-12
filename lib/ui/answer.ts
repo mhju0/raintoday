@@ -124,10 +124,20 @@ export function rollingBlocks<T extends Pick<AnswerBlock, "date" | "startHour">>
     .map((block) => ({ block, key: `${block.date}-${block.startHour}`, tomorrow: block.date > today }));
 }
 
-/**
- * When it rains, in a few words: the first and last block at or above the
- * umbrella line. A day with no block data says nothing about timing.
- */
+export function forecastRange(first: string, last: string): string {
+  if (first === last) return monthDay(first);
+  const end = first.slice(0, 7) === last.slice(0, 7) ? `${Number(last.slice(8))}일` : monthDay(last);
+  return `${monthDay(first)} ~ ${end}`;
+}
+
+export function hourlyEnd(block: Pick<AnswerBlock, "date" | "startHour">, now: number): string {
+  const today = KST_DATE.format(new Date(now));
+  const day = block.date === today ? "오늘" : block.date === shiftDate(today, -1) ? "내일" : monthDay(block.date);
+  const end = block.startHour + 3;
+  return `${day} ${end === 24 ? "자정" : hourLabel(end)}까지`;
+}
+
+/** Only give a continuous time range when every intervening block qualifies. */
 export function describeRainWindow(blocks: readonly AnswerBlock[] | undefined): { words: string | null; window: string | null } {
   if (!blocks || blocks.every((block) => block.probability === null)) return { words: null, window: null };
   const chances = blocks.map((block) => shownPercent(block.probability) ?? 0);
@@ -135,13 +145,18 @@ export function describeRainWindow(blocks: readonly AnswerBlock[] | undefined): 
   const line = chances.some((chance) => chance >= UMBRELLA_STRONG) ? UMBRELLA_STRONG : UMBRELLA_SMALL;
   const wet = blocks.filter((_, index) => chances[index] >= line);
   if (wet.length === 0) return { words: "비 소식 없어요", window: null };
+  const likelihood = line === UMBRELLA_STRONG ? "비가 올 가능성이 높아요" : "비가 올 수 있어요";
+  if (wet.some((block, i) => i > 0 && block.startHour !== wet[i - 1].startHour + 3)) {
+    const periods = [...new Set(wet.map((block) => periodNameForHour(block.startHour)))];
+    return { words: `${periods.join(", ")}에 ${likelihood}`, window: null };
+  }
   const first = wet[0];
   const last = wet[wet.length - 1];
   const from = hourLabel(first.startHour);
   const to = last.startHour + 3 >= 24 ? "자정" : hourLabel(last.startHour + 3);
   const start = periodNameForHour(first.startHour);
   const end = periodNameForHour(last.startHour);
-  const words = start === end ? `${start}에 비가 와요` : `${start}부터 ${end}까지 비가 와요`;
+  const words = start === end ? `${start}에 ${likelihood}` : `${start}부터 ${end}까지 ${likelihood}`;
   return { words, window: `${from} ~ ${to}` };
 }
 
