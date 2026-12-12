@@ -348,7 +348,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
 
         <section className="blk" aria-labelledby="h-week">
           <div className="sech">
-            <h2 id="h-week">앞으로 {days.length}일</h2>
+            <h2 id="h-week">{dateChanged ? "날짜별 예보" : `앞으로 ${days.length}일`}</h2>
             <p>{forecastRange(days[0].day.date, days[days.length - 1].day.date)}</p>
           </div>
           <ul className="week">

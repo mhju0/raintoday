@@ -376,6 +376,7 @@ test("a response from yesterday says the date changed and offers a fresh load", 
   try {
     const app = await mount({ path: `/${SEOUL_QUERY}` });
     assert.match(app.text(), /날짜가 바뀌었어요/);
+    assert.equal(app.container.querySelector("#h-week")?.textContent, "날짜별 예보");
     assert.match(app.text(), /새로 불러오기/);
     await app.unmount();
   } finally {
