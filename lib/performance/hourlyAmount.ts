@@ -1,3 +1,4 @@
+import { koreanDateAndHour } from "./koreanHour.ts";
 import { normalizeClamped } from "./performance.ts";
 import type {
   HourlyGradingPair,
@@ -8,10 +9,8 @@ import type {
 
 /**
  * Scores how well each provider forecast rain amounts in the Morning and Evening
- * Captures, in fixed KST 3-hour blocks, and turns that into amount weights for the
- * ribbon's average. Nothing served reads it yet: the served hourly blend waits for
- * the replay, and the weights for the switch rule below. Decision 2026-10-28
- * "The ribbon's rain amount is an average weighted by amount accuracy".
+ * Captures, in fixed KST 3-hour blocks. Serving and grading share the block
+ * helpers. The amount weights remain offline pending the 2026-10-28 switch rule.
  */
 
 /** Which hour a provider's stamp names: the one ending at `HH:00`, or the one starting then. */
@@ -70,20 +69,6 @@ export interface AmountError {
   meanAbsErrorMm: number | null;
   /** Mean forecast minus observed over wet blocks, mm; null with no wet block. */
   biasMm: number | null;
-}
-
-const kstParts = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
-
-function koreanDateAndHour(date: Date): { date: string; hour: number } {
-  const parts = Object.fromEntries(kstParts.formatToParts(date).map((part) => [part.type, part.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
 }
 
 function nextDate(date: string): string {
@@ -412,7 +397,7 @@ export function amountWeights(
 }
 
 export interface AmountSwitchVerdict {
-  /** True only when every condition below holds; until then the ribbon uses the plain average. */
+  /** True only when every condition below holds; serving uses the plain average until activation. */
   ready: boolean;
   days: number;
   wetStationDays: number;

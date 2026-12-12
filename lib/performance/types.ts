@@ -25,13 +25,13 @@ export interface ForecastCapture {
   providers: CapturedProviderForecast[];
   /** Frozen at capture time so later observations cannot leak into the benchmark. */
   frozenBlend: {
-    /** The blend the page served: performance-weighted, or equal while suspended. */
+    /** The blend the page served: including seed influence when live evidence is scarce. */
     adaptiveProbability: number | null;
     equalProbability: number | null;
     /**
      * The performance-weighted blend the profile would serve if the Prospective
      * Benchmark allowed it, frozen even while weighting is suspended so the benchmark
-     * keeps scoring it. Equal to `adaptiveProbability` when nothing is suspended.
+     * keeps scoring it. Before live weights are ready this stays equal, even in seed mode.
      * Absent on captures frozen before 3.2.0.
      */
     candidateProbability?: number | null;
@@ -171,7 +171,7 @@ export interface PerformanceSlice {
 
 export interface ProviderRecentPerformance {
   provider: PrecipProviderId;
-  /** Comparable completed captures in the bounded maturity set. */
+  /** Comparable captures in the operating window, capped at full influence. */
   sampleCount: number;
   /** Comparable captures inside the operating lookback. */
   windowSampleCount: number;

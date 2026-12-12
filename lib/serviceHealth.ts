@@ -1,6 +1,7 @@
 import { DEFAULT_FAILURE_RETRY_MS } from "./cache.ts";
 import type { AnswerDayBlocks, GradesView } from "./answerView.ts";
-import { HOURLY_ALIGNMENT, type HourlyComparison } from "./forecast/hourlyComparison.ts";
+import { HOURLY_BLEND_PROVIDER_IDS } from "./performance/hourlyAmount.ts";
+import type { HourlyComparison } from "./forecast/hourlyComparison.ts";
 import type { LocalForecastEvidence } from "./localForecast.ts";
 
 export const EXPECTED_FORECAST_PROVIDER_IDS = [
@@ -63,7 +64,7 @@ const STATION_EVIDENCE_HEALTH = {
 /** Each hourly source's freshness, as the page's "some services are late" note reads it. */
 function hourlySources(comparison: HourlyComparison | undefined): string {
   const sources = Array.isArray(comparison?.sources) ? comparison.sources : [];
-  return Object.keys(HOURLY_ALIGNMENT).map((id) =>
+  return HOURLY_BLEND_PROVIDER_IDS.map((id) =>
     `${id}=${sources.find((source) => source?.id === id)?.status ?? "absent"}`).join(", ");
 }
 

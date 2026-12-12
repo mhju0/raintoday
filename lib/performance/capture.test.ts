@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ForecastLocation } from "../location.ts";
+import { readPerformanceEvidenceFromStore } from "../localForecast.ts";
+import { blendPrecipitation } from "./influence.ts";
+import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import type { ProviderSnapshot } from "../types.ts";
 import { captureStationForecast } from "./capture.ts";
 import { InMemoryPerformanceStore } from "./store.ts";
@@ -88,6 +90,58 @@ test("fixed-cohort capture freezes the serving blend and is idempotent", async (
   ]);
   assert.equal(seenLocations[0]?.latitude, station.latitude);
   assert.equal((await store.loadCaptures("108", "06")).length, 1);
+});
+
+test("seed evidence changes the frozen serving blend but never the prospective candidate", async () => {
+  const store = new InMemoryPerformanceStore();
+  const now = new Date("2026-08-13T06:10:00+09:00");
+  await store.syncStations([station], "2026-08-13");
+  await store.saveSeedComparisons(Array.from({ length: 40 }, (_, day) => {
+    const observedMm = day % 2 ? 10 : 0;
+    return {
+      stationId: station.id,
+      targetDate: new Date(Date.UTC(2025, 5, day + 1)).toISOString().slice(0, 10),
+      providers: [
+        { provider: "open-meteo" as const, amountMm: observedMm },
+        { provider: "kma" as const, amountMm: 0 },
+      ],
+      observedMm,
+      builtAt: "2026-08-12T00:00:00.000Z",
+    };
+  }));
+  const evidence = await readPerformanceEvidenceFromStore(
+    store, createForecastLocation(station), station.elevationM, "06", now,
+  );
+  assert.equal(evidence.profile?.mode, "seed");
+  const { capture } = await captureStationForecast({
+    station, cohort: "06", now, store,
+    readForecasts: async () => [snapshot("open-meteo", 80), snapshot("kma", 40)],
+  });
+  assert.ok(capture);
+  const served = blendPrecipitation(capture.providers, evidence.profile);
+  assert.ok(served.probability !== null && Math.abs(served.probability - 67.5) < 1e-6);
+  assert.equal(capture.frozenBlend.adaptiveProbability, served.probability);
+  assert.deepEqual(capture.frozenBlend.influence, served.influence);
+  assert.equal(capture.frozenBlend.equalProbability, 60);
+  assert.equal(capture.frozenBlend.candidateProbability, 60);
+
+  const evening = new Date("2026-08-13T18:10:00+09:00");
+  const later = await readPerformanceEvidenceFromStore(
+    store, createForecastLocation(station), station.elevationM, "18", evening,
+  );
+  const partial = await captureStationForecast({
+    station, cohort: "18", now: evening, store,
+    readForecasts: async () => [
+      snapshot("open-meteo", 80), snapshot("kma", null, 3), snapshot("weather-api", 20),
+    ],
+  });
+  assert.ok(partial.capture);
+  const blend = blendPrecipitation(partial.capture.providers, later.profile);
+  assert.equal(partial.capture.frozenBlend.adaptiveProbability, blend.probability);
+  assert.deepEqual(partial.capture.frozenBlend.influence, blend.influence);
+  assert.equal(partial.capture.frozenBlend.candidateProbability, 50);
+  assert.equal(partial.capture.frozenBlend.equalProbability, 50);
+  assert.equal(blend.amountMm, null);
 });
 
 test("capture skips a station when no provider has a valid next-day probability", async () => {

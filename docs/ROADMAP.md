@@ -89,7 +89,6 @@ proof of the outage breaker during a real KMA outage is tracked in
   measured problem warrants it.
 - Revisit grouping by measured forecast lead time when there is enough evidence.
   Shared collection time does not prove the absence of provider-specific timing bias.
-- Review cumulative eligibility versus recent-window scoring through an ADR.
 - Weighting alternatives were replayed on stored history on October 12 (see
   `docs/DECISIONS.md`): sharpness stays at 24. Revisit only with more rainy days scored.
   The open question from that replay is that weighting helps on dry days and is slightly

@@ -2,24 +2,18 @@
  * Display rules for the 3.0 pages. Every function here formats a number the
  * server already computed; none of them recomputes a blend or a grade.
  */
+import { shownPercent, UMBRELLA_SMALL } from "../forecast/chance.ts";
 import { periodNameForHour } from "../forecast/blocks.ts";
 import type { AnswerBlock, GradeRecentDay } from "../answerView.ts";
 
+export { shownPercent, UMBRELLA_SMALL };
+
 /** At or above this chance (percent) the page says to bring an umbrella. */
 export const UMBRELLA_STRONG = 60;
-/** At or above this chance the page suggests a small umbrella. */
-export const UMBRELLA_SMALL = 35;
 
 export interface UmbrellaCopy {
   level: 0 | 1 | 2;
   title: string;
-}
-
-/** The chance as printed: whole percent, so the copy and the number never disagree. */
-export function shownPercent(probability: number | null | undefined): number | null {
-  return probability === null || probability === undefined || !Number.isFinite(probability)
-    ? null
-    : Math.round(probability);
 }
 
 /** Two thresholds on the printed chance. Null when the chance is missing. */

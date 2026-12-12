@@ -127,9 +127,8 @@ export function blendPrecipitation(
 /**
  * The probability the profile's candidate weights would produce, served or not.
  *
- * Captures freeze it for the Prospective Benchmark. Without candidate weights
- * (fewer than two measured providers) it is the served blend, so the benchmark
- * scores exactly what it scored before.
+ * Captures pass the live-only profile so the fallback stays equal even when
+ * the page uses retrospective evidence.
  */
 export function candidatePrecipProbability(
   forecasts: readonly CapturedProviderForecast[],

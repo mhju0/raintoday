@@ -1,3 +1,4 @@
+import { koreanDateAndHour } from "./koreanHour.ts";
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
 import { isFreshProvider } from "../providers/read.ts";
@@ -45,20 +46,6 @@ export interface MorningCaptureResult {
   faultedProviders: FaultedProvider[];
 }
 
-const kstParts = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
-
-function koreanDateAndHour(date: Date): { date: string; hour: number } {
-  const parts = Object.fromEntries(kstParts.formatToParts(date).map((part) => [part.type, part.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
-}
-
 /**
  * Compared providers the Morning and Evening Slots never read. Pirate Weather's free 10,000
  * calls a month cover the two cohorts but not a third daily run, and a 429 would
@@ -79,10 +66,8 @@ function validProbability(value: number | null | undefined): value is number {
 
 /**
  * The provider hours from the window's first hour to midnight on `targetDate`, as
- * stamped. The stamp at the next date's 00:00 is kept too: Open-Meteo and KMA stamp
- * the hour that ends then, so it is the day's last hour for them, while Pirate
- * Weather stamps the hour that starts then. Grading maps each provider's stamps to
- * observation hours by its own convention (docs/research/hourly-forecast-blending.md).
+ * stamped. All four captured providers are read as hour-ending, so the next
+ * date's 00:00 closes this date. See DOCUMENTED_HOUR_STAMPS in hourlyAmount.ts.
  */
 export function morningWindowHours(
   snapshot: ProviderSnapshot,

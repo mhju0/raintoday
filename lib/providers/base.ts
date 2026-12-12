@@ -14,11 +14,35 @@ import type { ForecastLocation } from "../location.ts";
  */
 export const HOURLY_HORIZON_HOURS = 50;
 
+// KST is UTC+9, so fixed three-hour boundaries coincide with UTC multiples.
+// Keep the original forward series for captures, current conditions and the API.
+export function forecastHours<T>(
+  rows: T[], now: number, timestamp: (row: T) => number, normalize: (row: T, index: number) => HourlyForecast,
+) {
+  const block = 3 * 3_600_000;
+  const start = Math.floor(now / block) * block;
+  const cutoff = now - 30 * 60_000;
+  const hourly: HourlyForecast[] = [];
+  const elapsedBlockHours: HourlyForecast[] = [];
+  for (const [index, row] of rows.entries()) {
+    const at = timestamp(row);
+    if (at >= cutoff) {
+      hourly.push(normalize(row, index));
+      if (hourly.length === HOURLY_HORIZON_HOURS) break;
+    } else if (at > start) {
+      elapsedBlockHours.push({ ...normalize(row, index), precipitationProbability: null });
+    }
+  }
+  return { hourly, elapsedBlockHours };
+}
+
 /** One upstream response normalized into every forecast view consumers need. */
 export interface NormalizedForecast {
   forecastIssuedAt?: string | null;
   current: CurrentWeather;
   hourly: HourlyForecast[];
+  /** Earlier hour-ending amounts in this response, for the current block only. */
+  elapsedBlockHours?: HourlyForecast[];
   daily: DailyForecast[];
 }
 

@@ -1,3 +1,4 @@
+import type { CaptureCount, CaptureSlot } from "./coverage.ts";
 import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
 import postgres from "postgres";
 import { aggregateCauses, describeErrorTree } from "./errorDetail.ts";
@@ -592,6 +593,23 @@ export class PostgresPerformanceStore implements PerformanceStore {
           source = excluded.source
       `;
     }, this.#statementRecovery);
+  }
+
+  /** One row per stored target date. Never fetch the station coordinates or forecast JSON. */
+  async loadCaptureCounts(slot: CaptureSlot, from: string, to: string): Promise<CaptureCount[]> {
+    const sql = this.#sql;
+    const daily = slot === "06" || slot === "18";
+    const table = daily ? "performance_captures"
+      : slot === "morning" ? "performance_morning_captures" : "performance_evening_captures";
+    return sql<CaptureCount[]>`
+      select target_date::text as "targetDate", count(*)::int as stations,
+        to_char(min(captured_at) at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') as "firstCaptureKst"
+      from ${sql(table)}
+      where target_date between ${from} and ${to}
+        ${daily ? sql`and cohort = ${slot}` : sql``}
+      group by target_date
+      order by target_date
+    `;
   }
 
   async loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]> {

@@ -1,3 +1,4 @@
+import { shownPercent, UMBRELLA_SMALL } from "../forecast/chance.ts";
 import type { GradeRecentDay, GradeRow, GradesView, GradeTable } from "../answerView.ts";
 import { COMPARED_PROVIDER_IDS } from "../providers/selection.ts";
 import {
@@ -26,7 +27,10 @@ export const GRADE_MINIMUM_MATCHED_DAYS = 16;
 /** A ranking also needs this many rainy days in the matched set, so a dry spell cannot crown anyone. */
 export const GRADE_MINIMUM_WET_DAYS = 3;
 /** A chance at or above this line counts as "it will rain" (the 작은 우산 level). */
-export const GRADE_CHANCE_LINE = 35;
+function callsForRain(chance: number): boolean {
+  const printed = shownPercent(chance);
+  return printed !== null && printed >= UMBRELLA_SMALL;
+}
 const RECENT_DAYS = 7;
 
 /** One graded unit: a day or a block, with each provider's chance for it. */
@@ -73,8 +77,8 @@ export function scoreUnits(rows: readonly { wet: boolean; chance: number }[]): U
     wetUnits: wet.length,
     brier,
     score: brier === null || wet.length === 0 || dry === 0 ? null : gradeScore(brier, wet.length / rows.length),
-    caughtPct: percent(wet.filter((row) => row.chance >= GRADE_CHANCE_LINE).length, wet.length),
-    needlessPct: percent(rows.filter((row) => !row.wet && row.chance >= GRADE_CHANCE_LINE).length, dry),
+    caughtPct: percent(wet.filter((row) => callsForRain(row.chance)).length, wet.length),
+    needlessPct: percent(rows.filter((row) => !row.wet && callsForRain(row.chance)).length, dry),
   };
 }
 

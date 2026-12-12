@@ -16,7 +16,7 @@ Rendered from the repository’s sample data for Seoul on December 4, 2026; this
 - Immutable forecasts captured before outcomes are scored against KMA ASOS observations. Evidence can adjust tomorrow’s blend only under sample and benchmark gates; insufficient or unavailable evidence falls back to equal influence. Hourly captures are for evaluation and do not feed the served timeline.
 - Service-area validation happens before provider requests. Missing values stay missing. Device coordinates are used for forecasts, not stored in the performance database; browser location storage uses reduced precision.
 
-Next.js · React · TypeScript · Tailwind CSS · PostgreSQL / Postgres.js · GitHub Actions · Vercel
+Next.js · React · TypeScript · CSS · PostgreSQL / Postgres.js · GitHub Actions · Vercel
 
 ## Run locally
 

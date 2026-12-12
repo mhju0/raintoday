@@ -239,7 +239,7 @@ export function runPerformanceStoreContract(
     });
   });
 
-  test(`${adapterName} keeps an intermittent provider's maturity inside the bound`, async () => {
+  test(`${adapterName} keeps an intermittent provider's history inside the bound`, async () => {
     await withStore(async (store) => {
       // open-meteo reports every day; kma reports only on the two oldest days.
       // A naive newest-N read would return three open-meteo rows and no kma

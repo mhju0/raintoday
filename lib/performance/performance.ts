@@ -228,7 +228,7 @@ function providerMetrics(
   const last7Brier = weightedMean(
     last7Rows.map((row) => ({ value: brier(row.probability, row.wet), weight: 1 })),
   );
-  const sampleCount = Math.min(rows.length, policy.fullInfluenceSamples);
+  const sampleCount = Math.min(windowRows.length, policy.fullInfluenceSamples);
 
   return {
     provider,

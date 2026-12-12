@@ -188,12 +188,11 @@ function buildForecastDay(
   date: string,
   snapshots: readonly ProviderSnapshot[],
   profile: RecentPerformanceProfile | null,
-): LocalForecastDay | null {
+) {
   const { rows, forecasts } = selectComparedForecasts(snapshots, date);
   const primary = rows.find((row) => row.available) ?? rows.find((row) => row.amountMm !== null);
-  if (!primary) return null;
   const blend = blendPrecipitation(forecasts, profile);
-  return {
+  const day: LocalForecastDay | null = primary ? {
     date,
     precipitationProbability: blend.probability,
     probabilityProviderCount: forecasts.length,
@@ -210,7 +209,8 @@ function buildForecastDay(
       // Display only: the blend still takes amounts from providers with a chance.
       amountMm: row.amountMm,
     })),
-  };
+  } : null;
+  return { day, rows, influence: blend.influence };
 }
 
 async function readAllForecasts(location: ForecastLocation): Promise<ProviderSnapshot[]> {
@@ -229,7 +229,7 @@ export async function readDatabaseEvidence(
   cohort: CaptureCohort,
   now: Date,
 ): Promise<LocalForecastEvidence> {
-  return (await readEvidenceFromStore(performanceStore(), location, elevationM, cohort, now)).evidence;
+  return readPerformanceEvidenceFromStore(performanceStore(), location, elevationM, cohort, now);
 }
 
 function performanceStore(): PerformanceStore | null {
@@ -238,60 +238,40 @@ function performanceStore(): PerformanceStore | null {
   return runtimePerformanceStore ??= new PostgresPerformanceStore(connectionUrl, { readOnly: true });
 }
 
-/** Record pages reuse station history for ten minutes and report its actual read time. */
-export const RECORD_EVIDENCE_TTL_MS = 10 * 60_000;
-const recordStoreIds = new WeakMap<PerformanceStore, number>();
-let nextRecordStoreId = 0;
+// Collection runs in another process. Share only pending reads so the next
+// request sees newly committed history, station retirements and read faults.
+const pendingEvidence = new WeakMap<PerformanceStore, Map<string, Promise<unknown>>>();
 
-/** Station ids let GPS visitors open their record without sharing device coordinates. */
-export async function readRecordEvidence(
-  location: ForecastLocation | string,
-  cohort: CaptureCohort,
-  now: Date,
-  store: PerformanceStore | null = performanceStore(),
-): Promise<{ evidence: LocalForecastEvidence; readAt: Date }> {
-  let cachePrefix: string | undefined;
-  if (store) {
-    if (!recordStoreIds.has(store)) recordStoreIds.set(store, ++nextRecordStoreId);
-    cachePrefix = `record:${recordStoreIds.get(store)}:${koreanDate(now)}`;
+function shareRead<T>(store: PerformanceStore, key: string, load: () => Promise<T>): Promise<T> {
+  let pending = pendingEvidence.get(store);
+  if (!pending) {
+    pending = new Map();
+    pendingEvidence.set(store, pending);
   }
-  return readEvidenceFromStore(store, location, null, cohort, now, cachePrefix);
+  const existing = pending.get(key);
+  if (existing) return existing as Promise<T>;
+  const read = load().finally(() => pending.delete(key));
+  pending.set(key, read);
+  return read;
 }
 
 export async function readPerformanceEvidenceFromStore(
-  store: PerformanceStore,
+  store: PerformanceStore | null,
   location: ForecastLocation,
   elevationM: number | null,
   cohort: CaptureCohort,
   now: Date,
 ): Promise<LocalForecastEvidence> {
-  return (await readEvidenceFromStore(store, location, elevationM, cohort, now)).evidence;
-}
-
-async function readEvidenceFromStore(
-  store: PerformanceStore | null,
-  location: ForecastLocation | string,
-  elevationM: number | null,
-  cohort: CaptureCohort,
-  now: Date,
-  cachePrefix?: string,
-): Promise<{ evidence: LocalForecastEvidence; readAt: Date }> {
-  const unavailable = (reason: LocalForecastEvidence["reason"]) => ({
-    evidence: { status: "unavailable" as const, reason, station: null, profile: null },
-    readAt: now,
+  const unavailable = (reason: LocalForecastEvidence["reason"]): LocalForecastEvidence => ({
+    status: "unavailable", reason, station: null, profile: null,
   });
   if (!store) return unavailable("database-not-configured");
   try {
-    const stations = cachePrefix
-      ? (await cachedFetch(`${cachePrefix}:stations`, RECORD_EVIDENCE_TTL_MS, () => store.listStations(), { staleIfError: false })).value
-      : await store.listStations();
-    const requested = typeof location === "string"
-      ? stations.find((station) => station.id === location)
-      : location;
-    if (!requested) return unavailable("no-eligible-station");
+    const day = koreanDate(now);
+    const stations = await shareRead(store, day, () => store.listStations());
     const stationMatch = findStationMatch({
-      location: { ...requested, elevationM },
-      stations: typeof location === "string" ? stations.filter((station) => station.id === location) : stations,
+      location: { ...location, elevationM },
+      stations,
       at: now,
       policy: STATION_POLICY,
     });
@@ -313,10 +293,7 @@ async function readEvidenceFromStore(
         seedComparisons,
       });
     };
-    // Cache only station history. Distance and eligibility belong to this request.
-    const profile = cachePrefix
-      ? (await cachedFetch(`${cachePrefix}:${stationId}:${cohort}`, RECORD_EVIDENCE_TTL_MS, loadProfile, { staleIfError: false })).value
-      : await loadProfile();
+    const profile = await shareRead(store, `${day}:${cohort}:${stationId}`, loadProfile);
     const active =
       profile.mode === "learned" || profile.mode === "ramping" || profile.mode === "seed";
     const inactiveReason =
@@ -324,17 +301,14 @@ async function readEvidenceFromStore(
         ? profile.reason
         : "insufficient-evidence";
     return {
-      evidence: {
-        status: active ? "active" : "collecting",
-        reason: profile.mode === "seed" ? "seed-evidence" : active ? "eligible-station" : inactiveReason,
-        station: {
-          id: stationId,
-          name: stationMatch.station.name,
-          distanceKm: stationMatch.distanceKm,
-        },
-        profile,
+      status: active ? "active" : "collecting",
+      reason: profile.mode === "seed" ? "seed-evidence" : active ? "eligible-station" : inactiveReason,
+      station: {
+        id: stationId,
+        name: stationMatch.station.name,
+        distanceKm: stationMatch.distanceKm,
       },
-      readAt: new Date(profile.generatedAt),
+      profile,
     };
   } catch {
     return unavailable("database-unavailable");
@@ -372,7 +346,7 @@ class UncachedGrades extends Error {
   }
 }
 
-/** Grades are station history, so they share the record pages' ten-minute cache. */
+const GRADES_TTL_MS = 10 * 60_000;
 async function readDatabaseGrades(station: { id: string; name: string }, now: Date): Promise<GradesView> {
   const store = performanceStore();
   if (!store) return unavailableGrades(station.name);
@@ -380,7 +354,7 @@ async function readDatabaseGrades(station: { id: string; name: string }, now: Da
   // A fault is never cached as a verdict: `unavailable`, or a view missing its hourly
   // table, is a fresh read away.
   try {
-    const { value } = await cachedFetch(`grades:${end}:${station.id}`, RECORD_EVIDENCE_TTL_MS, async () => {
+    const { value } = await cachedFetch(`grades:${end}:${station.id}`, GRADES_TTL_MS, async () => {
       const view = await readGradesFromStore(store, station, now);
       if (view.status === "unavailable") throw new Error("grades-unavailable");
       if (view.status === "ready" && view.hourly === null) throw new UncachedGrades(view);
@@ -431,12 +405,12 @@ export async function readLocalForecast(
   const gradesPromise = performancePromise.then((evidence) => readGrades(evidence, now, gradesReader));
   const [snapshots, performance, grades] = await Promise.all([snapshotsPromise, performancePromise, gradesPromise]);
   const targetDate = nextCalendarDate(now);
-  const { rows: providerRows, forecasts } = selectComparedForecasts(snapshots, targetDate);
   // Learned influence is evidence for one cohort's next day, so only the target
   // date operates under the profile; later outlook days stay on Equal Fallback.
   const operatingProfile =
     performance.status === "active" ? performance.profile : null;
-  const effectiveInfluence = blendPrecipitation(forecasts, operatingProfile).influence;
+  const { day: tomorrow, rows: providerRows, influence: effectiveInfluence } =
+    buildForecastDay(targetDate, snapshots, operatingProfile);
   const outlook = Array.from(
     new Set(
       snapshots.filter(isFreshProvider).flatMap((snapshot) => snapshot.daily.map((day) => day.date))
@@ -446,10 +420,10 @@ export async function readLocalForecast(
     .sort()
     .slice(0, 7)
     .flatMap((date) => {
-      const day = buildForecastDay(date, snapshots, date === targetDate ? operatingProfile : null);
+      const day = date === targetDate ? tomorrow : buildForecastDay(date, snapshots, null).day;
       return day ? [day] : [];
     });
-  const recommendation = outlook.find((day) => day.date === targetDate) ?? {
+  const recommendation = tomorrow ?? {
     date: targetDate,
     precipitationProbability: null,
     precipitationAmountMm: null,
@@ -461,7 +435,7 @@ export async function readLocalForecast(
   const currentSource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.current !== null);
   const hourlySource = snapshots.find((snapshot) => isFreshProvider(snapshot) && snapshot.hourly.length > 0);
   // Equal weighting on purpose — see the `today` field docs.
-  const today = buildForecastDay(koreanDate(now), snapshots, null);
+  const today = buildForecastDay(koreanDate(now), snapshots, null).day;
   return {
     generatedAt: now.toISOString(),
     location: input.location,

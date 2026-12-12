@@ -36,9 +36,12 @@ const mean = (values: readonly (number | null)[]): number | null => {
 /**
  * One provider's hours for `date` as an Evening Capture would store them
  * (`morningWindowHours`, from midnight), with each hour's amount at full precision
- * where the adapter keeps one, as the ribbon's comparison reads it.
+ * where the adapter keeps one.
  */
-function servedHours(snapshot: ProviderSnapshot, date: string) {
+function servedHours(source: ProviderSnapshot, date: string) {
+  const snapshot = source.elapsedBlockHours?.length
+    ? { ...source, hourly: [...source.elapsedBlockHours, ...source.hourly] }
+    : source;
   const unrounded = new Map(snapshot.hourly.map((hour) => [hour.time, hour.precipitationAmountUnrounded]));
   return morningWindowHours(snapshot, date, 0).map((hour) => {
     const exact = unrounded.get(hour.time);
@@ -50,16 +53,16 @@ function servedHours(snapshot: ProviderSnapshot, date: string) {
 
 /**
  * Today's and tomorrow's eight fixed KST 3-hour blocks, built from the same
- * snapshots as the ribbon and through the same block rules grading uses
+ * snapshots as the forecast and through the same block rules grading uses
  * (docs/DECISIONS.md 2026-12-04).
  *
  * - A member's chance is the highest hourly chance of the block's three hours, null
  *   when any is missing (stamps aligned by `hourStampOf`, the same call grading
- *   makes). The block that holds `now` is the one exception: every provider's series
- *   starts at "now", so its elapsed hours are gone and the highest of the rest is used.
+ *   makes). The block that holds `now` is the one exception: use the highest remaining chance.
+ *   Earlier stamps retained for full totals contribute no chance.
  * - A member's amount is the sum of the three hours, null unless all three state an
  *   exact amount. A KMA band is never turned into a number, so KMA's amount is null
- *   for any block that holds one, as in the ribbon's averages.
+ *   for any block that holds one.
  * - The block's chance is the plain mean of the members' chances; its amount is the
  *   mean of the members' amounts that are not null.
  * - Members are the four services the hourly answer blends, in registry order. A

@@ -7,7 +7,7 @@ import type {
   HourlyForecast,
   WeatherCondition,
 } from "../types";
-import { HOURLY_HORIZON_HOURS } from "./base.ts";
+import { forecastHours } from "./base.ts";
 import { createWeatherProvider } from "./read.ts";
 
 /**
@@ -167,6 +167,7 @@ interface WaResponse {
 interface Snapshot {
   current: CurrentWeather;
   hourly: HourlyForecast[];
+  elapsedBlockHours: HourlyForecast[];
   daily: DailyForecast[];
 }
 
@@ -207,22 +208,20 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
   // Flatten all hours from the two forecast days, filter to ≥(now − 30 min).
   const nowMs = Date.now();
   const allHours = (data.forecast?.forecastday ?? []).flatMap((d) => d.hour);
-  const hourly: HourlyForecast[] = allHours
-    .filter((h) => h.time_epoch * 1000 >= nowMs - 30 * 60 * 1000)
-    .slice(0, HOURLY_HORIZON_HOURS)
-    .map(
-      (h): HourlyForecast => ({
-        time: unixToKstIso(h.time_epoch),
-        temperature: h.temp_c,
-        // chance_of_rain is already 0–100 — do not divide.
-        precipitationProbability: h.chance_of_rain,
-        precipitationAmount:
-          typeof h.precip_mm === "number" && Number.isFinite(h.precip_mm) ? h.precip_mm : null,
-        windSpeed: h.wind_kph,
-        humidity: h.humidity,
-        condition: conditionFromCode(h.condition.code),
-      }),
-    );
+  const { hourly, elapsedBlockHours } = forecastHours(
+    allHours, nowMs, (h) => h.time_epoch * 1000,
+    (h): HourlyForecast => ({
+      time: unixToKstIso(h.time_epoch),
+      temperature: h.temp_c,
+      // chance_of_rain is already 0–100 — do not divide.
+      precipitationProbability: h.chance_of_rain,
+      precipitationAmount:
+        typeof h.precip_mm === "number" && Number.isFinite(h.precip_mm) ? h.precip_mm : null,
+      windSpeed: h.wind_kph,
+      humidity: h.humidity,
+      condition: conditionFromCode(h.condition.code),
+    }),
+  );
 
   const daily: DailyForecast[] = (data.forecast?.forecastday ?? []).map(
     (d): DailyForecast => ({
@@ -238,7 +237,7 @@ async function fetchSnapshot(location: ForecastLocation): Promise<Snapshot> {
     }),
   );
 
-  return { current, hourly, daily };
+  return { current, hourly, elapsedBlockHours, daily };
 }
 
 export const weatherApiProvider = createWeatherProvider({
