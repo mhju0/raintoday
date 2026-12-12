@@ -378,3 +378,14 @@ test("no-station and unavailable views carry no tables and never a record of dry
   assert.equal(unavailableGrades("서울").status, "unavailable");
   assert.equal(unavailableGrades("서울").stationName, "서울");
 });
+
+test("binary rates use the printed chance while Brier keeps full precision", () => {
+  for (const chance of [34.49, 34.5, 34.99, 35, 35.01]) {
+    const score = scoreUnits([{ chance, wet: true }, { chance, wet: false }]);
+    const expected = chance < 34.5 ? 0 : 100;
+    assert.equal(score.caughtPct, expected);
+    assert.equal(score.needlessPct, expected);
+    const p = chance / 100;
+    assert.equal(score.brier, ((1 - p) ** 2 + p ** 2) / 2);
+  }
+});
