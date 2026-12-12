@@ -1,3 +1,4 @@
+import { koreanDateAndHour } from "./koreanHour.ts";
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
 import { isFreshProvider } from "../providers/read.ts";
@@ -43,20 +44,6 @@ export interface MorningCaptureResult {
   capture: MorningCapture | null;
   /** Compared providers whose read failed. Non-empty exactly when `faulted`. */
   faultedProviders: FaultedProvider[];
-}
-
-const kstParts = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
-
-function koreanDateAndHour(date: Date): { date: string; hour: number } {
-  const parts = Object.fromEntries(kstParts.formatToParts(date).map((part) => [part.type, part.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { koreanDateAndHour } from "./koreanHour.ts";
 import { normalizeClamped } from "./performance.ts";
 import type {
   HourlyGradingPair,
@@ -70,20 +71,6 @@ export interface AmountError {
   meanAbsErrorMm: number | null;
   /** Mean forecast minus observed over wet blocks, mm; null with no wet block. */
   biasMm: number | null;
-}
-
-const kstParts = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
-
-function koreanDateAndHour(date: Date): { date: string; hour: number } {
-  const parts = Object.fromEntries(kstParts.formatToParts(date).map((part) => [part.type, part.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
 }
 
 function nextDate(date: string): string {
