@@ -25,6 +25,7 @@
     "performance:seed": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/seed-backfill.ts",
     "performance:observations": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/backfill-observations.ts",
     "performance:hourly-amounts": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/hourly-amount-report.ts",
+    "performance:coverage": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/capture-coverage.ts",
     "performance:hourly-grades": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/hourly-grade-report.ts",
     "performance:catalog": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/generate-station-catalog.ts",
     "test:browser": "playwright test",

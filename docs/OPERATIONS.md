@@ -86,6 +86,30 @@ own disabled schedule. Keep an independent monthly calendar reminder to visit Ac
 check `maintenance` itself and re-enable schedules when necessary. See
 [GitHub's schedule limitations](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
+## Check capture coverage
+
+Run `npm run performance:coverage` with a database role that can read all three
+capture tables. Use the collector environment if the web role lacks Morning
+Capture access. The command opens read-only sessions, makes no provider calls
+and prints one JSON object per slot. It checks the last 14 closed collection
+dates in Korea. Morning forecasts target the collection date, so the last
+closed target is yesterday. Daily 06, daily 18 and Evening forecasts target
+the next day, so the last closed target is today.
+
+Each day shows the number of stations with a capture and the earliest capture
+time in KST. Exit 0 means every target has at least one station. Exit 1 means a
+whole target is missing. Exit 2 means at least one slot could not be read and
+takes precedence over missing dates. A partial station count still needs the
+usual failure review. The report does not measure observation availability.
+
+After a successful collection in GitHub Actions, one aggregate query checks
+the two latest closed targets for that slot. A warning annotation identifies
+gaps or an unreadable check. It does not mark the capture failed, trigger
+retries or open an incident. Review annotations alongside workflow freshness.
+A run delayed past midnight can be green while skipping a target date. Compare
+the first capture time with the job start and the intended slot. Do not replay
+missed forecasts. If no job starts, use the existing stale-run monitor.
+
 ## Incident response
 
 1. Open the linked run and distinguish configuration, transport, quota, database and

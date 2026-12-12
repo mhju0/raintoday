@@ -1,3 +1,4 @@
+import { coverageWarning } from "../lib/performance/coverage.ts";
 import { runPerformanceBatch } from "../lib/performance/batch.ts";
 import {
   assertCaptureProvidersConfigured,
@@ -39,7 +40,8 @@ async function main(): Promise<void> {
       : morning
         ? await runPerformanceBatch({ morning: true, now, store })
         : await runPerformanceBatch({ evening: true, now, store });
-    console.log(JSON.stringify({ slot: cohort ?? (morning ? "morning" : "evening"), ...result }, null, 2));
+    const slot = cohort ?? (morning ? "morning" : "evening");
+    console.log(JSON.stringify({ slot, ...result }, null, 2));
     // 97 stations failing the same way prints 97 near-identical entries, which
     // buries the one thing worth reading: what actually went wrong, and how often.
     if (result.failures.length > 0) {
@@ -87,6 +89,10 @@ async function main(): Promise<void> {
       );
     }
     if (failed) process.exitCode = 1;
+    else if (process.env.GITHUB_ACTIONS === "true") {
+      const warning = await coverageWarning(store, slot, now);
+      if (warning) console.warn(`::warning title=Capture coverage::${warning}`);
+    }
   } finally {
     await store.close();
   }

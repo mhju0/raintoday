@@ -35,6 +35,38 @@ if (contractUrl) {
     return new PostgresPerformanceStore(contractUrl);
   });
 
+  test("coverage isolates all slots, target dates and first KST capture times", async () => {
+    const writer = new PostgresPerformanceStore(contractUrl);
+    const reader = new PostgresPerformanceStore(contractUrl, { readOnly: true });
+    try {
+      await writer.initialize();
+      const stations = ["901", "902"].map((id) => ({
+        id, network: "ASOS" as const, name: id, latitude: 37, longitude: 127,
+        elevationM: 10, activeFrom: "2026-01-01", activeTo: null,
+      }));
+      await writer.syncStations([...await writer.listStations(), ...stations], "2026-12-12");
+      const targetDate = "2099-01-02";
+      const base = { stationId: "901", targetDate, providers: [], capturedAt: "2099-01-01T16:00:00Z" };
+      const frozenBlend = { adaptiveProbability: null, equalProbability: null, influence: {} };
+      await writer.saveCapture({ ...base, cohort: "06", frozenBlend });
+      await writer.saveCapture({ ...base, cohort: "18", frozenBlend, capturedAt: "2099-01-01T09:00:00Z" });
+      await writer.saveCapture({ ...base, cohort: "06", frozenBlend, stationId: "902" });
+      await writer.saveMorningCapture({ ...base, windowStartHour: 7, equalProbability: null });
+      await writer.saveEveningCapture({ ...base, windowStartHour: 0, equalProbability: null,
+        capturedAt: "2099-01-01T10:30:00Z" });
+      for (const [slot, stations, firstCaptureKst] of [
+        ["06", 2, "2099-01-02 01:00"], ["18", 1, "2099-01-01 18:00"],
+        ["morning", 1, "2099-01-02 01:00"], ["evening", 1, "2099-01-01 19:30"],
+      ] as const) {
+        const rows = await reader.loadCaptureCounts(slot, targetDate, targetDate);
+        assert.deepEqual([...rows], [{ targetDate, stations, firstCaptureKst }]);
+        assert.equal((await reader.loadCaptureCounts(slot, "2099-01-01", "2099-01-01")).length, 0);
+      }
+    } finally {
+      await Promise.all([writer.close(), reader.close()]);
+    }
+  });
+
   test("serving sessions can read but reject writes even with a writable credential", async () => {
     const writer = new PostgresPerformanceStore(contractUrl);
     const reader = new PostgresPerformanceStore(contractUrl, { readOnly: true });
