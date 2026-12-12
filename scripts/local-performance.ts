@@ -89,9 +89,20 @@ async function main(): Promise<void> {
       );
     }
     if (failed) process.exitCode = 1;
-    else if (process.env.GITHUB_ACTIONS === "true") {
-      const warning = await coverageWarning(store, slot, now);
-      if (warning) console.warn(`::warning title=Capture coverage::${warning}`);
+    else if (argv.some((arg) => arg.startsWith("--schedule=") && arg !== "--schedule=")) {
+      // Keep the collector's write session free of reporting queries. The reader
+      // bounds connection time and sets a 15-second statement timeout.
+      try {
+        const reader = new PostgresPerformanceStore(connectionUrl, { readOnly: true });
+        try {
+          const warning = await coverageWarning(reader, slot, now);
+          if (warning) console.warn(`::warning title=Capture coverage::${warning}`);
+        } finally {
+          await reader.close();
+        }
+      } catch {
+        console.warn("::warning title=Capture coverage::Coverage reader unavailable.");
+      }
     }
   } finally {
     await store.close();

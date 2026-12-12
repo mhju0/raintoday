@@ -102,7 +102,7 @@ whole target is missing. Exit 2 means at least one slot could not be read and
 takes precedence over missing dates. A partial station count still needs the
 usual failure review. The report does not measure observation availability.
 
-After a successful collection in GitHub Actions, one aggregate query checks
+After a successful scheduled collection, one read-only aggregate query checks
 the two latest closed targets for that slot. A warning annotation identifies
 gaps or an unreadable check. It does not mark the capture failed, trigger
 retries or open an incident. Review annotations alongside workflow freshness.

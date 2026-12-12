@@ -47,3 +47,12 @@ test("a partial station count is reported without declaring a whole date missing
   };
   assert.equal(await coverageWarning(store, "18", now), null);
 });
+
+test("absent coverage configuration exits as unavailable, not a gap", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const result = spawnSync(process.execPath, ["scripts/capture-coverage.ts"], {
+    env: { ...process.env, PERFORMANCE_DATABASE_URL: "" }, encoding: "utf8",
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Coverage unavailable/);
+});
