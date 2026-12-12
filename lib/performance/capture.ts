@@ -92,17 +92,27 @@ export async function captureStationForecast(
     input.cohort,
     DEFAULT_PERFORMANCE_POLICY.fullInfluenceSamples,
   );
-  const profile = buildRecentPerformanceProfile({
+  const history = {
     stationId: input.station.id,
     cohort: input.cohort,
     captures: comparisons.map((comparison) => comparison.capture),
     observations: comparisons.map((comparison) => comparison.observation),
     asOf: input.now,
-  });
-  // Both blends come from the module the serving path uses, so the Prospective
-  // Benchmark compares the adaptive and equal probabilities a user would have
-  // been shown rather than two separately derived numbers.
-  const adaptive = blendPrecipitation(forecasts, profile);
+  };
+  // The benchmark must never learn from retrospective evidence. Only the
+  // serving blend can use seeds, and only before live evidence is ready.
+  const liveProfile = buildRecentPerformanceProfile(history);
+  let servingProfile = liveProfile;
+  if (liveProfile.mode === "equal-fallback") {
+    const seedComparisons = await input.store.loadSeedComparisons(
+      input.station.id,
+      DEFAULT_PERFORMANCE_POLICY.fullInfluenceSamples,
+    );
+    if (seedComparisons.length > 0) {
+      servingProfile = buildRecentPerformanceProfile({ ...history, seedComparisons });
+    }
+  }
+  const adaptive = blendPrecipitation(forecasts, servingProfile);
   const equal = blendPrecipitation(forecasts, null);
   const capture: ForecastCapture = {
     stationId: input.station.id,
@@ -113,7 +123,7 @@ export async function captureStationForecast(
     frozenBlend: {
       adaptiveProbability: adaptive.probability,
       equalProbability: equal.probability,
-      candidateProbability: candidatePrecipProbability(forecasts, profile),
+      candidateProbability: candidatePrecipProbability(forecasts, liveProfile),
       influence: adaptive.influence,
     },
   };
