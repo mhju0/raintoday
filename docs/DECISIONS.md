@@ -1921,3 +1921,24 @@ The 35% small-umbrella call, seven-day verdict, hit rate and false-positive
 rate use the same rounded whole percent. A raw 34.5% counts as 35%. Brier
 scores still use raw probabilities. The separate 50% diagnostic in provider
 performance is unchanged. Do not rewrite frozen forecasts.
+
+## 2026-12-13 — A failed Morning wait captures nothing (3.3.2)
+**Status: PROPOSED — owner sign-off before merge**
+
+**Extends** the 2026-11-04 evening gate to the Morning Slot. The cron, the 07:00 KST
+slot, the three attempts and their spacing are unchanged.
+
+`morning-forecast` let every capture attempt run after any `wait` outcome. If the wait
+job failed (a one-minute checkout timeout, setup, or the slot-wait script), attempt 1
+started at about 01:30 KST with `--schedule`, which skips the manual-hour guard, and
+attempt 2 would also run because attempt 1 had not succeeded. The insert-if-absent
+row is then permanent and is graded as the forecast a reader saw at 07:00.
+
+**Change.** The wait records `opened=true` only after its sleep succeeds, and all three
+attempts require it, as in `evening-forecast`. A failed wait leaves the run red with
+no Morning Capture for that day, which the maintenance review reports.
+
+**Trade-off.** This prefers a missing day to a mistimed one, and a missing capture cannot be
+backfilled. Unlike evening, the morning run has one wait job and no recovery stage. Existing
+captures are untouched. `local-performance` keeps its fail-open wait: an early cohort
+capture is still a valid forecast for tomorrow.
