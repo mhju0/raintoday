@@ -2,8 +2,6 @@ import { HOURLY_BLEND_PROVIDER_IDS } from "../performance/hourlyAmount.ts";
 import type { ProviderSnapshot } from "../types.ts";
 import { kstStamp } from "./kstStamp.ts";
 
-export { kstStamp };
-
 const HOUR_MS = 3_600_000;
 
 export type HourlyProviderId = typeof HOURLY_BLEND_PROVIDER_IDS[number];

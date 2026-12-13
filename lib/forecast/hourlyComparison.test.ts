@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildHourlyComparison, kstStamp } from "./hourlyComparison.ts";
+import { kstStamp } from "./kstStamp.ts";
+import { buildHourlyComparison } from "./hourlyComparison.ts";
 import { seoulCaptureTime, seoulHourlySnapshots } from "../../tests/browser/fixtures/seoul-hourly.ts";
 
 const at = (stamp: string) => Date.parse(`${stamp}:00+09:00`);
