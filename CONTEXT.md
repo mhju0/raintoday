@@ -5,7 +5,7 @@
 ## Language
 
 **Forecast Location**:
-The user-selected coordinate where every provider forecast is requested.
+The user-selected coordinate where every provider forecast is requested. Validation, the KMA grid and the station match use it exactly; coordinate-based providers are sent it rounded to three decimals.
 _Avoid_: User station, saved location
 
 **Location Candidate**:

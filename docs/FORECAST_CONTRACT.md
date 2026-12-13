@@ -4,9 +4,9 @@ This reference contains the detailed behavior behind the [project overview](../R
 
 ## Product contract
 
-- Requests use the submitted coordinate, validated against the supported South Korea service area. Search results use an administrative area's representative point.
+- Requests use the submitted coordinate, validated against the supported South Korea service area; coordinate-based providers receive it rounded to three decimals while the KMA grid and station match use it exactly. Search results use an administrative area's representative point.
 - Browser geolocation requires an explicit button press. The app does not infer location from an IP address.
-- Coordinates are sent to the server and weather providers for the forecast. They are not written to the performance database. The device remembers the last selection at reduced precision; coordinate-based forecasts may be cached temporarily in server memory.
+- Coordinates are sent to the server, and to weather providers rounded to three decimal places, for the forecast. They are not written to the performance database. The device remembers the last selection at reduced precision; coordinate-based forecasts may be cached temporarily in server memory.
 - Performance evidence comes from a KMA ASOS Station Match: local at up to 25 km, regional beyond 25 km within the existing 100 km eligibility limit. Conditions there can differ from those at the selected location.
 - Probability accuracy and rain-amount error are scored separately.
 - Tomorrow uses recent-performance weights only when evidence and benchmark checks pass. While recent evidence is immature, eligible archive evidence can provide a limited adjustment. Otherwise the responding providers receive equal influence.
