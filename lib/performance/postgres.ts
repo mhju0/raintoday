@@ -354,10 +354,6 @@ export class PostgresPerformanceStore implements PerformanceStore {
         create index if not exists performance_captures_providers
         on performance_captures using gin (providers jsonb_path_ops)
       `;
-      await this.#sql`
-        create index if not exists performance_observations_station_date
-        on performance_observations (station_id, date)
-      `;
       // Same-day forecasts from the Morning Slot. A separate table rather than a
       // third cohort: the cohort check above is never altered on an existing
       // database, a morning capture targets the day it is taken on, and its window
@@ -414,10 +410,6 @@ export class PostgresPerformanceStore implements PerformanceStore {
           built_at timestamptz not null,
           primary key (station_id, target_date)
         )
-      `;
-      await this.#sql`
-        create index if not exists performance_seed_station_date
-        on performance_seed_comparisons (station_id, target_date desc)
       `;
     }, this.#statementRecovery);
   }
@@ -747,9 +739,9 @@ export class PostgresPerformanceStore implements PerformanceStore {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError("invalid comparison limit");
     const rows = await this.#sql<SeedComparisonRow[]>`
       select station_id, target_date::text, providers, observed_mm, built_at::text
-      from performance_seed_comparisons
+      from performance_seed_comparisons as seed
       where station_id = ${stationId}
-      order by target_date desc
+      order by seed.target_date desc
       limit ${limit}
     `;
     return rows
