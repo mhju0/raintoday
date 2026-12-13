@@ -6,6 +6,7 @@ import { DEFAULT_FAILURE_RETRY_MS } from "../cache.ts";
 // reason nobody could read. Observations have zero fault tolerance. See #170.
 import { failureDetail as failureMessage } from "./errorDetail.ts";
 import { captureStationForecast, type CaptureStationResult } from "./capture.ts";
+import { captureTargetDate } from "./captureTarget.ts";
 import {
   fetchAsosHourlyObservations,
   fetchAsosObservation,
@@ -218,6 +219,20 @@ export async function runPerformanceBatch(
     catalogError,
   };
   const cohort = input.cohort ?? null;
+  const captureSlot = cohort ?? (input.morning ? "morning" : "evening");
+  // Captures are insert-if-absent and never rewritten, so a retry attempt that
+  // re-read every provider for a station already stored could only spend quota and
+  // report that station's provider faults as failures. Skip those reads. A store
+  // that cannot answer leaves the set empty: every station is read as before and
+  // the insert still refuses to overwrite.
+  let alreadyCaptured: ReadonlySet<string>;
+  try {
+    alreadyCaptured = new Set(
+      await input.store.loadCapturedStationIds(captureSlot, captureTargetDate(captureSlot, input.now)),
+    );
+  } catch {
+    alreadyCaptured = new Set();
+  }
   const targetObservationDate = cohort === null ? null : observationDate(cohort, input.now);
   const hourlyWindow = input.morning ? hourlyObservationWindow(input.now) : null;
   const fetchObservation = input.fetchObservation ?? fetchAsosObservation;
@@ -441,7 +456,10 @@ export async function runPerformanceBatch(
     else await processObservation(station);
   };
   const captureStation = async (station: ObservationStation): Promise<void> => {
-    if (health.capture.down) result.capturesAbandoned += 1;
+    // Neutral for the outage breaker and the recovery pass: no provider was asked,
+    // so this proves nothing about whether providers are reachable.
+    if (alreadyCaptured.has(station.id)) result.capturesExisting += 1;
+    else if (health.capture.down) result.capturesAbandoned += 1;
     else await processCapture(station);
   };
   if (cohort === null) {

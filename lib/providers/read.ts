@@ -134,9 +134,9 @@ export function createWeatherProvider(definition: WeatherProviderDefinition): We
             fetchedAt,
           });
         }
-        const observedAt = Date.parse(result.value.current.time);
-        const current = !result.stale && Date.now() - observedAt < MAX_CURRENT_AGE_MS
-          ? result.value.current : null;
+        const loaded = result.value.current;
+        const current = loaded && !result.stale && Date.now() - Date.parse(loaded.time) < MAX_CURRENT_AGE_MS
+          ? loaded : null;
         return {
           ...result.value,
           current,

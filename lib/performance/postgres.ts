@@ -612,6 +612,20 @@ export class PostgresPerformanceStore implements PerformanceStore {
     `;
   }
 
+  async loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]> {
+    const sql = this.#sql;
+    const rows = slot === "morning"
+      ? await sql<{ station_id: string }[]>`
+          select station_id from performance_morning_captures where target_date = ${targetDate} order by station_id`
+      : slot === "evening"
+        ? await sql<{ station_id: string }[]>`
+            select station_id from performance_evening_captures where target_date = ${targetDate} order by station_id`
+        : await sql<{ station_id: string }[]>`
+            select station_id from performance_captures
+            where target_date = ${targetDate} and cohort = ${slot} order by station_id`;
+    return rows.map((row) => row.station_id);
+  }
+
   async loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]> {
     // Bounded in SQL so a report over recent days does not read the whole history.
     const since = from === undefined ? this.#sql`` : this.#sql`where c.target_date >= ${from}`;

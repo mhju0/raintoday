@@ -56,6 +56,11 @@ export interface PerformanceStore {
   syncStations(stations: readonly ObservationStation[], catalogDate: string): Promise<void>;
   listStations(): Promise<ObservationStation[]>;
   saveCapture(capture: ForecastCapture): Promise<CaptureWriteResult>;
+  /**
+   * Stations that already hold a capture for one slot's target date. Read-only; a
+   * retry attempt uses it to skip provider reads for rows it could never rewrite.
+   */
+  loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]>;
   /** Insert one Morning Capture; an existing one for the station and date is kept. */
   saveMorningCapture(capture: MorningCapture): Promise<CaptureWriteResult>;
   /** Insert one Evening Capture; an existing one for the station and target date is kept. */
@@ -189,6 +194,17 @@ export class InMemoryPerformanceStore implements PerformanceStore {
       .filter((observation) => observation.stationId === stationId)
       .sort((a, b) => a.date.localeCompare(b.date))
       .map(clone);
+  }
+
+  async loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]> {
+    const captures: Iterable<{ stationId: string; targetDate: string; cohort?: CaptureCohort }> =
+      slot === "morning" ? this.#morningCaptures.values()
+        : slot === "evening" ? this.#eveningCaptures.values()
+          : Array.from(this.#captures.values()).filter((capture) => capture.cohort === slot);
+    return Array.from(captures)
+      .filter((capture) => capture.targetDate === targetDate)
+      .map((capture) => capture.stationId)
+      .sort();
   }
 
   async loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]> {

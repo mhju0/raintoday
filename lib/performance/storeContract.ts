@@ -211,6 +211,23 @@ export function runPerformanceStoreContract(
     });
   });
 
+  test(`${adapterName} lists the stations already captured for one slot and target date`, async () => {
+    await withStore(async (store) => {
+      await store.syncStations([station("108"), station("159")], "2026-03-01");
+      await store.saveCapture(capture("108", "2026-03-02", { "open-meteo": 60 }));
+      await store.saveCapture({ ...capture("159", "2026-03-02", { "open-meteo": 60 }), cohort: "18" });
+      await store.saveMorningCapture(morningCapture("159", "2026-03-02"));
+      await store.saveEveningCapture({ ...morningCapture("108", "2026-03-03"), windowStartHour: 0 });
+
+      assert.deepEqual(await store.loadCapturedStationIds("06", "2026-03-02"), ["108"]);
+      assert.deepEqual(await store.loadCapturedStationIds("18", "2026-03-02"), ["159"]);
+      assert.deepEqual(await store.loadCapturedStationIds("06", "2026-03-03"), []);
+      assert.deepEqual(await store.loadCapturedStationIds("morning", "2026-03-02"), ["159"]);
+      assert.deepEqual(await store.loadCapturedStationIds("evening", "2026-03-03"), ["108"]);
+      assert.deepEqual(await store.loadCapturedStationIds("evening", "2026-03-02"), []);
+    });
+  });
+
   test(`${adapterName} pairs a capture with its later observation only`, async () => {
     await withStore(async (store) => {
       await store.syncStations([station("108")], "2026-03-01");

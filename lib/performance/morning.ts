@@ -1,3 +1,4 @@
+import { captureTargetDate } from "./captureTarget.ts";
 import { koreanDateAndHour } from "./koreanHour.ts";
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
@@ -108,7 +109,7 @@ async function readAllForecasts(location: ForecastLocation): Promise<ProviderSna
 export function captureStationMorningForecast(
   input: MorningCaptureInput,
 ): Promise<MorningCaptureResult> {
-  return captureStationWindow(input, koreanDateAndHour(input.now).date, MORNING_WINDOW_START_HOUR, (capture) =>
+  return captureStationWindow(input, captureTargetDate("morning", input.now), MORNING_WINDOW_START_HOUR, (capture) =>
     input.store.saveMorningCapture(capture));
 }
 
@@ -116,8 +117,7 @@ export function captureStationMorningForecast(
 export function captureStationEveningForecast(
   input: MorningCaptureInput,
 ): Promise<MorningCaptureResult> {
-  const tomorrow = addCalendarDays(koreanDateAndHour(input.now).date, 1);
-  return captureStationWindow(input, tomorrow, EVENING_WINDOW_START_HOUR, (capture) =>
+  return captureStationWindow(input, captureTargetDate("evening", input.now), EVENING_WINDOW_START_HOUR, (capture) =>
     input.store.saveEveningCapture(capture));
 }
 

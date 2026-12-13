@@ -184,6 +184,12 @@ function transportReason(error: unknown): string {
   return transportFailure(error);
 }
 
+/** A response body lost to a timeout, an abort or a dropped connection; not one this code refused. */
+function isBodyTransportFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === "TimeoutError" || error.name === "AbortError" || error instanceof TypeError;
+}
+
 export async function fetchAsosObservation(
   stationId: string,
   date: string,
@@ -230,7 +236,18 @@ export async function fetchAsosObservation(
       retryable = true;
       continue;
     }
-    const bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_OBSERVATION_BYTES });
+    let bytes: Uint8Array;
+    try {
+      bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_OBSERVATION_BYTES });
+    } catch (error) {
+      // The attempt's timeout covers the body. A body cut off in transit is the same
+      // transport failure as a request that never connected; an oversized body is
+      // not, and still throws as before.
+      if (!isBodyTransportFailure(error)) throw error;
+      reason = transportReason(error);
+      retryable = true;
+      continue;
+    }
     const classified = classifyKmaResponse(response.status, new TextDecoder().decode(bytes));
     // NODATA is the service answering that the row does not exist. That is a fact
     // about the weather record, not a fault, and must not turn the run red.
@@ -358,7 +375,17 @@ export async function fetchAsosObservationWindow(
       reason = transportReason(error);
       continue;
     }
-    const bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_WINDOW_BYTES });
+    let bytes: Uint8Array;
+    try {
+      bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_WINDOW_BYTES });
+    } catch (error) {
+      // The attempt's timeout covers the body. A body cut off in transit is the same
+      // transport failure as a request that never connected; an oversized body is
+      // not, and still throws as before.
+      if (!isBodyTransportFailure(error)) throw error;
+      reason = transportReason(error);
+      continue;
+    }
     const classified = classifyKmaResponse(response.status, new TextDecoder().decode(bytes));
     // NODATA over a whole window is the service answering that it holds no row for
     // any of those days. That is a fact about the record, not a fault.
@@ -457,7 +484,18 @@ export async function fetchAsosHourlyObservations(
       retryable = true;
       continue;
     }
-    const bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_WINDOW_BYTES });
+    let bytes: Uint8Array;
+    try {
+      bytes = await readResponseBytes(response, { maxBytes: MAX_ASOS_WINDOW_BYTES });
+    } catch (error) {
+      // The attempt's timeout covers the body. A body cut off in transit is the same
+      // transport failure as a request that never connected; an oversized body is
+      // not, and still throws as before.
+      if (!isBodyTransportFailure(error)) throw error;
+      reason = transportReason(error);
+      retryable = true;
+      continue;
+    }
     const classified = classifyKmaResponse(response.status, new TextDecoder().decode(bytes));
     if (classified.class === "empty") return { status: "observed", observations: [] };
     if (classified.class === "forbidden") {

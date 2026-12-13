@@ -68,7 +68,7 @@ export interface KmaClassification {
 interface KmaJsonResponse {
   response: {
     header: { resultCode: string; resultMsg?: string };
-    body?: { items?: { item?: unknown[] } };
+    body?: { totalCount?: number | string; items?: { item?: unknown[] } };
   };
 }
 
@@ -186,6 +186,46 @@ interface KmaItem {
   fcstTime?: string;
 }
 
+/** Rows KMA returns per page. A 5-day 단기예보 issue carries more than this. */
+const SHORT_TERM_PAGE_ROWS = 1000;
+/** Pages read for one issue at most; three cover a full 5-day issue with room to spare. */
+const SHORT_TERM_MAX_PAGES = 3;
+/** One deadline for every page of an issue, so paging never extends a read's worst case. */
+const SHORT_TERM_TIMEOUT_MS = 10_000;
+
+async function callShortTermPage(
+  endpoint: string,
+  base: { baseDate: string; baseTime: string },
+  location: ForecastLocation,
+  key: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<{ items: KmaItem[]; totalCount: number | null }> {
+  const params = new URLSearchParams({
+    serviceKey: key,
+    dataType: "JSON",
+    numOfRows: String(SHORT_TERM_PAGE_ROWS),
+    pageNo: String(page),
+    base_date: base.baseDate,
+    base_time: base.baseTime,
+    nx: String(location.kmaGrid.nx),
+    ny: String(location.kmaGrid.ny),
+  });
+  const res = await fetch(`${API_BASE}/${endpoint}?${params}`, { signal });
+  const bytes = await readResponseBytes(res, { maxBytes: KMA_RESPONSE_MAX_BYTES });
+  const text = new TextDecoder().decode(bytes);
+  const c = classifyKmaResponse(res.status, text);
+  if (c.class === "ok") {
+    const body = c.json?.response.body;
+    const items = (body?.items?.item ?? []) as KmaItem[];
+    const totalCount = Number(body?.totalCount);
+    return { items, totalCount: Number.isSafeInteger(totalCount) && totalCount >= 0 ? totalCount : null };
+  }
+  if (c.class === "empty") return { items: [], totalCount: 0 };
+  // forbidden | rate-limited | error — never include the key (it isn't in `detail`).
+  throw new KmaError(c.class, `KMA short-term ${endpoint}: ${c.detail}`);
+}
+
 async function callShortTerm(
   endpoint: string,
   base: { baseDate: string; baseTime: string },
@@ -193,29 +233,23 @@ async function callShortTerm(
 ): Promise<KmaItem[]> {
   const key = shortTermServiceKey();
   if (!key) throw new KmaError("forbidden", "KMA_SHORT_TERM_API_KEY not configured");
-  const params = new URLSearchParams({
-    serviceKey: key,
-    dataType: "JSON",
-    numOfRows: "1000",
-    pageNo: "1",
-    base_date: base.baseDate,
-    base_time: base.baseTime,
-    nx: String(location.kmaGrid.nx),
-    ny: String(location.kmaGrid.ny),
-  });
-  const res = await fetch(`${API_BASE}/${endpoint}?${params}`, {
-    signal: AbortSignal.timeout(10_000),
-  });
-  const bytes = await readResponseBytes(res, { maxBytes: KMA_RESPONSE_MAX_BYTES });
-  const text = new TextDecoder().decode(bytes);
-  const c = classifyKmaResponse(res.status, text);
-  if (c.class === "ok") {
-    const items = (c.json?.response.body?.items?.item ?? []) as KmaItem[];
-    return items;
+  // Later pages share page 1's deadline: a slow page 2 costs at most what one
+  // request always could, and when it runs out page 1's rows are kept.
+  const signal = AbortSignal.timeout(SHORT_TERM_TIMEOUT_MS);
+  const first = await callShortTermPage(endpoint, base, location, key, 1, signal);
+  // Since 2024-11-28 a 단기예보 issue runs five days, about twelve rows an hour, so
+  // page 1 ends partway through the fourth day and that day's TMX never arrives.
+  // Read the rest only when the service says there is more than it sent.
+  if (first.totalCount === null || first.items.length < SHORT_TERM_PAGE_ROWS || first.totalCount <= first.items.length) {
+    return first.items;
   }
-  if (c.class === "empty") return [];
-  // forbidden | rate-limited | error — never include the key (it isn't in `detail`).
-  throw new KmaError(c.class, `KMA short-term ${endpoint}: ${c.detail}`);
+  const pages = Math.min(Math.ceil(first.totalCount / SHORT_TERM_PAGE_ROWS), SHORT_TERM_MAX_PAGES);
+  const rest = await Promise.allSettled(
+    Array.from({ length: pages - 1 }, (_, index) => callShortTermPage(endpoint, base, location, key, index + 2, signal)),
+  );
+  // A later page that fails leaves the rows already read, which is what a single
+  // page always returned; it never discards page 1 or fails the forecast.
+  return [...first.items, ...rest.flatMap((page) => (page.status === "fulfilled" ? page.value.items : []))];
 }
 
 /** Earlier 단기예보 issues tried when the newest returns no rows: three, nine hours back. */
@@ -315,7 +349,16 @@ async function fetchSnapshot(location: ForecastLocation): Promise<NormalizedFore
   for (const item of ncstItems) {
     if (item.obsrValue !== undefined) obs[item.category] = item.obsrValue;
   }
-  if (obs.T1H === undefined) throw new KmaError("error", "KMA: no observation data returned");
+  if (obs.T1H === undefined) {
+    // 초단기실황 can answer NO_DATA for an hour while 단기예보 is served normally. A
+    // valid forecast is still KMA's forecast; serving takes current conditions from
+    // the next provider in order. Nothing is filled in from a forecast hour. With
+    // no forecast either, this is a failed read, as before.
+    if (hourly.length === 0 && daily.length === 0) {
+      throw new KmaError("error", "KMA: no observation data returned");
+    }
+    return { current: null, hourly, elapsedBlockHours, daily, forecastIssuedAt: issuedAt };
+  }
   const pty = Number(obs.PTY ?? 0);
   const current: CurrentWeather = {
     time: kstIso(ncst.baseDate, ncst.baseTime),
