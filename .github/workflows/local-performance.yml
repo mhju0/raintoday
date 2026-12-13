@@ -144,7 +144,7 @@ jobs:
         if: steps.preflight.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture observations and next-day forecasts
         id: capture
@@ -152,6 +152,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COHORT: ${{ inputs.cohort }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -162,8 +164,8 @@ jobs:
         run: |
           npm run performance:capture -- \
             --require-all-providers \
-            --cohort="${{ inputs.cohort }}" \
-            --schedule="${{ github.event.schedule }}"
+            --cohort="$COHORT" \
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -237,7 +239,7 @@ jobs:
         if: steps.preflight.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture observations and next-day forecasts
         id: capture
@@ -245,6 +247,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COHORT: ${{ inputs.cohort }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -255,8 +259,8 @@ jobs:
         run: |
           npm run performance:capture -- \
             --require-all-providers \
-            --cohort="${{ inputs.cohort }}" \
-            --schedule="${{ github.event.schedule }}"
+            --cohort="$COHORT" \
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -330,7 +334,7 @@ jobs:
         if: steps.preflight.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture observations and next-day forecasts
         id: capture
@@ -338,6 +342,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COHORT: ${{ inputs.cohort }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -348,8 +354,8 @@ jobs:
         run: |
           npm run performance:capture -- \
             --require-all-providers \
-            --cohort="${{ inputs.cohort }}" \
-            --schedule="${{ github.event.schedule }}"
+            --cohort="$COHORT" \
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -423,7 +429,7 @@ jobs:
         if: steps.preflight.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture observations and next-day forecasts
         id: capture
@@ -431,6 +437,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COHORT: ${{ inputs.cohort }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -441,8 +449,8 @@ jobs:
         run: |
           npm run performance:capture -- \
             --require-all-providers \
-            --cohort="${{ inputs.cohort }}" \
-            --schedule="${{ github.event.schedule }}"
+            --cohort="$COHORT" \
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -516,7 +524,7 @@ jobs:
         if: steps.preflight.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture observations and next-day forecasts
         id: capture
@@ -524,6 +532,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COHORT: ${{ inputs.cohort }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -534,8 +544,8 @@ jobs:
         run: |
           npm run performance:capture -- \
             --require-all-providers \
-            --cohort="${{ inputs.cohort }}" \
-            --schedule="${{ github.event.schedule }}"
+            --cohort="$COHORT" \
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -545,6 +555,8 @@ jobs:
     needs: [capture_1, capture_2, capture_3, capture_4, capture_5]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
+    # Only reads the attempts' outputs; never inherit the 360-minute default.
+    timeout-minutes: 5
     env:
       CAPTURE_1_SUCCEEDED: ${{ needs.capture_1.outputs.succeeded }}
       CAPTURE_2_SUCCEEDED: ${{ needs.capture_2.outputs.succeeded }}

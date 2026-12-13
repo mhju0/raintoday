@@ -81,7 +81,8 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      # Node runs the SQL contract directly, without browser, compiler or native build tooling.
+      - run: npm ci --omit=dev --omit=optional --ignore-scripts
       - name: Verify PostgreSQL behavior against a disposable service
         # This suite truncates tables. Use only this job's ephemeral database.
         env:

@@ -40,7 +40,8 @@ if want verify; then
   fi
   run npm run lint
   run npm run typecheck
-  run npm test
+  # The dedicated store-contract step owns the destructive SQL run.
+  (unset PERFORMANCE_STORE_CONTRACT_URL; run npm test)
   if [ "$FAST" -eq 0 ]; then
     run npm run build
     run npm run test:browser
