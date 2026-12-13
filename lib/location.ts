@@ -85,8 +85,17 @@ export function createForecastLocation(input: ForecastLocationInput): ForecastLo
 
 /** Opaque cache identity that never merges two distinct validated coordinates. */
 export function forecastLocationCacheKey(location: ForecastLocation): string {
+  return locationDigest(`${location.latitude}:${location.longitude}`);
+}
+
+/** Only KMA uses a grid cell as its complete upstream location. */
+export function kmaGridCacheKey({ kmaGrid }: ForecastLocation): string {
+  return locationDigest(`grid:${kmaGrid.nx}:${kmaGrid.ny}`);
+}
+
+function locationDigest(value: string): string {
   const digest = createHash("sha256")
-    .update(`${location.latitude}:${location.longitude}`)
+    .update(value)
     .digest("base64url")
     .slice(0, 22);
   return `kr:${digest}`;

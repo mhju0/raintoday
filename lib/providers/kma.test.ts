@@ -324,3 +324,22 @@ test("KMA walks earlier forecast issues from one clock across the publication cu
   assert.deepEqual(issues, ["20261128/2000", "20261128/1700"]);
   assert.equal(snapshot.forecastIssuedAt, "2026-11-28T17:00:00+09:00");
 });
+
+test("KMA shares only weather from the same upstream grid cell", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  installFetch({ shortTerm: { body: okJson([...NCST_ITEMS, ...FCST_ITEMS]) } });
+  const seoul = createForecastLocation({ name: "서울", latitude: 37.5665, longitude: 126.978 });
+  const nearby = createForecastLocation({ name: "시청", latitude: 37.5663, longitude: 126.9779 });
+  const busan = createForecastLocation({ name: "부산", latitude: 35.1796, longitude: 129.0756 });
+  assert.deepEqual(seoul.kmaGrid, nearby.kmaGrid);
+  assert.notDeepEqual(seoul.kmaGrid, busan.kmaGrid);
+  const first = await kmaProvider.read(seoul);
+  assert.equal(first.status.availability, "ok");
+  assert.equal(calls.length, 2);
+  const same = await kmaProvider.read(nearby);
+  assert.equal(same.status.fromCache, true);
+  assert.equal(calls.length, 2);
+  const other = await kmaProvider.read(busan);
+  assert.equal(other.status.fromCache, false);
+  assert.equal(calls.length, 4);
+});

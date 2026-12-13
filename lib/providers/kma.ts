@@ -1,5 +1,5 @@
 import { readResponseBytes } from "../httpResponse.ts";
-import type { ForecastLocation } from "../location.ts";
+import { kmaGridCacheKey, type ForecastLocation } from "../location.ts";
 import { CACHE_TTL_MS } from "../providerCache.ts";
 import type {
   CurrentWeather,
@@ -345,6 +345,7 @@ export const kmaProvider = createWeatherProvider({
   },
   missingConfiguration: () => shortTermServiceKey() ? [] : ["KMA_SHORT_TERM_API_KEY"],
   ttlMs: CACHE_TTL_MS,
+  locationKey: kmaGridCacheKey,
   load: fetchSnapshot,
   failureMessage(error) {
     const klass = error instanceof KmaError ? error.klass : "error";

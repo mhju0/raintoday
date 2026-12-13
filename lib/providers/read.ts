@@ -22,6 +22,7 @@ export interface WeatherProviderDefinition {
   messages: ProviderMessages;
   missingConfiguration(): string[];
   ttlMs: number;
+  locationKey?(location: ForecastLocation): string;
   load(location: ForecastLocation): Promise<NormalizedForecast>;
   failureMessage?(error: unknown): string;
 }
@@ -91,7 +92,7 @@ function failureMessage(definition: WeatherProviderDefinition, error: unknown): 
 
 /** Create one provider boundary that reads coherent status and weather together. */
 export function createWeatherProvider(definition: WeatherProviderDefinition): WeatherProvider {
-  const cacheKey = definition.id;
+  const locationKey = definition.locationKey ?? forecastLocationCacheKey;
   const statusName = definition.statusName ?? definition.name;
 
   return {
@@ -115,7 +116,7 @@ export function createWeatherProvider(definition: WeatherProviderDefinition): We
         }
 
         const result = await cachedFetch(
-          `${cacheKey}:${forecastLocationCacheKey(location)}`,
+          `${definition.id}:${locationKey(location)}`,
           definition.ttlMs,
           () => definition.load(location),
         );
