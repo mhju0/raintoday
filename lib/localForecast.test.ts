@@ -73,6 +73,7 @@ test("local forecast targets the user's coordinate and applies only recent local
     longitude: 129.1187,
   });
   const seen: typeof location[] = [];
+  const evidenceFor: typeof location[] = [];
   const response = await readLocalForecast(
     { location, elevationM: 12 },
     {
@@ -81,16 +82,24 @@ test("local forecast targets the user's coordinate and applies only recent local
         seen.push(target);
         return [snapshot("open-meteo", 80, 5), snapshot("kma", 50, null)];
       },
-      readEvidence: async () => ({
-        status: "active",
-        reason: "eligible-station",
-        station: { id: "159", name: "부산", distanceKm: 6.2 },
-        profile,
-      }),
+      readEvidence: async (target) => {
+        evidenceFor.push(target);
+        return {
+          status: "active",
+          reason: "eligible-station",
+          station: { id: "159", name: "부산", distanceKm: 6.2 },
+          profile,
+        };
+      },
     },
   );
 
-  assert.equal(seen[0]?.latitude, 35.1532);
+  // Providers are asked at three decimals; the KMA grid is the exact fix's.
+  assert.equal(seen[0]?.latitude, 35.153);
+  assert.equal(seen[0]?.longitude, 129.119);
+  assert.deepEqual(seen[0]?.kmaGrid, location.kmaGrid);
+  // The observation-station match still uses the exact validated fix.
+  assert.equal(evidenceFor[0], location);
   assert.equal(response.location.name, "부산 수영구");
   assert.equal(response.targetDate, "2026-08-14");
   assert.equal(response.recommendation.precipitationProbability, 68);

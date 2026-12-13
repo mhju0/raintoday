@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clearCache } from "../cache.ts";
+import { createForecastLocation } from "../location.ts";
 import { buildPirateWeatherUrl, pirateWeatherProvider } from "./pirate-weather.ts";
 
 test("Pirate Weather URL keeps credentials on the fixed upstream origin", () => {
@@ -43,7 +44,7 @@ test("Pirate Weather's daily amount is read from the intensity it publishes", as
     }), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
 
     const snapshot = await pirateWeatherProvider.read(
-      { latitude: 37.5714, longitude: 126.9658, name: "서울" } as never,
+      createForecastLocation({ latitude: 37.5714, longitude: 126.9658, name: "서울" }),
     );
     const amounts = snapshot.daily.map((day) => day.precipitationAmount);
     assert.equal(amounts[0], 24.1, "1.0042 mm/h over 24 h is the day's 24.1 mm total");

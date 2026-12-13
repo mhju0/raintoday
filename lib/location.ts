@@ -83,9 +83,44 @@ export function createForecastLocation(input: ForecastLocationInput): ForecastLo
   };
 }
 
-/** Opaque cache identity that never merges two distinct validated coordinates. */
+/**
+ * Decimal places of a coordinate sent to a forecast provider. Three places is a
+ * cell of about 110 m by 90 m in Korea, far below any provider's model grid, so
+ * the forecast is unchanged while the request no longer carries a device fix's
+ * full precision. The same precision the device stores the last selection at.
+ */
+export const PROVIDER_COORDINATE_DECIMALS = 3;
+
+function roundCoordinate(value: number): number {
+  const scale = 10 ** PROVIDER_COORDINATE_DECIMALS;
+  return Math.round(value * scale) / scale;
+}
+
+/**
+ * The location a forecast provider is asked about: the validated location with
+ * its latitude and longitude rounded. Validation, the KMA grid and the
+ * observation-station match have already used the exact coordinate and are not
+ * redone, so a fix near a grid line keeps its own KMA grid cell. The result is
+ * never passed back through `createForecastLocation`: a rounded point may sit a
+ * few tens of metres outside the service-area boundary it was validated inside.
+ */
+export function providerRequestLocation(location: ForecastLocation): ForecastLocation {
+  return {
+    ...location,
+    latitude: roundCoordinate(location.latitude),
+    longitude: roundCoordinate(location.longitude),
+    kmaGrid: { ...location.kmaGrid },
+  };
+}
+
+/**
+ * Opaque provider-cache identity. It covers every location field a provider
+ * request is built from — latitude, longitude and the KMA grid — so two
+ * locations share a cached snapshot only when every provider would be sent the
+ * same request. Raw coordinates never appear in the key.
+ */
 export function forecastLocationCacheKey(location: ForecastLocation): string {
-  return locationDigest(`${location.latitude}:${location.longitude}`);
+  return locationDigest(`${location.latitude}:${location.longitude}:${location.kmaGrid.nx}:${location.kmaGrid.ny}`);
 }
 
 /** Only KMA uses a grid cell as its complete upstream location. */
