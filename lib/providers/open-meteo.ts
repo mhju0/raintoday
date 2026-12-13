@@ -133,6 +133,8 @@ async function fetchForecast(url: string): Promise<Response> {
   try {
     const res = await fetch(url, { signal });
     if (res.status !== 429 && res.status < 500) return res;
+    // Release the unread error body so its connection is not held until garbage collection.
+    res.body?.cancel().catch(() => undefined);
   } catch (error) {
     if (signal.aborted) throw error;
   }

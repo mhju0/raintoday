@@ -126,10 +126,11 @@ test("Open-Meteo hourly amounts stay missing when the runs behind the probabilit
 
 test("Open-Meteo retries one failed forecast read before reporting an error", async () => {
   let forecastReads = 0;
+  const failed = new Response("unavailable", { status: 503 });
   globalThis.fetch = (async (input) => {
     if (isEnsembleRequest(input)) return json(ensembleBody);
     forecastReads += 1;
-    return forecastReads === 1 ? new Response("unavailable", { status: 503 }) : json(forecastBody);
+    return forecastReads === 1 ? failed : json(forecastBody);
   }) as typeof fetch;
 
   const snapshot = await openMeteoProvider.read();
@@ -137,6 +138,8 @@ test("Open-Meteo retries one failed forecast read before reporting an error", as
   assert.equal(forecastReads, 2);
   assert.equal(snapshot.status.availability, "ok");
   assert.deepEqual(snapshot.hourly.map((hour) => hour.precipitationProbability), [74, 73, 62]);
+  // The failed answer's body is released rather than left holding its connection.
+  assert.equal(failed.bodyUsed, true);
 });
 
 test("Open-Meteo retries a forecast read that failed to connect", async () => {
