@@ -21,6 +21,16 @@ import {
 } from "./cli.ts";
 import { FALLBACK_STATION_CATALOG } from "./stationCatalog.ts";
 
+test("the hourly amount report validates date bounds before opening PostgreSQL", () => {
+  for (const input of ["--from=2026-02-30", "--from=0000-01-01", "--from", "--from=2024-02-29"]) {
+    const result = spawnSync(process.execPath, [
+      join(import.meta.dirname, "../../scripts/hourly-amount-report.ts"), input,
+    ], { encoding: "utf8", timeout: 10_000, env: { ...process.env, PERFORMANCE_DATABASE_URL: "" } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, input.endsWith("02-29") ? /PERFORMANCE_DATABASE_URL is required/ : /--from must be a calendar date/);
+  }
+});
+
 test("the SQL contract refuses to start with a production URL in the environment", () => {
   const result = spawnSync(process.execPath, [join(import.meta.dirname, "storeContract.test.ts")], {
     encoding: "utf8",
