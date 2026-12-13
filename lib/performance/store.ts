@@ -66,8 +66,9 @@ export interface PerformanceStore {
   /**
    * Every capture of one hourly slot whose target day has hourly rainfall, paired
    * with it, oldest first. Read-only; for grading and the amount-weight report.
+   * `from` (YYYY-MM-DD) keeps only target dates on or after it, in the query.
    */
-  loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]>;
+  loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]>;
   loadCompletedComparisons(
     stationId: string,
     cohort: CaptureCohort,
@@ -190,9 +191,10 @@ export class InMemoryPerformanceStore implements PerformanceStore {
       .map(clone);
   }
 
-  async loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]> {
+  async loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]> {
     const captures = slot === "morning" ? this.#morningCaptures : this.#eveningCaptures;
     return Array.from(captures.values())
+      .filter((capture) => from === undefined || capture.targetDate >= from)
       .flatMap((capture) => {
         const observation = this.#hourlyObservations.get(`${capture.stationId}:${capture.targetDate}`);
         return observation ? [{ capture: clone(capture), observation: clone(observation) }] : [];

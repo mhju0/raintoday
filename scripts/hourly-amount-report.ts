@@ -63,7 +63,7 @@ try {
   const report: Record<string, unknown> = { providers, from: from ?? null };
   for (const slot of ["morning", "evening"] satisfies HourlySlot[]) {
     // The slot's table is created by its first scheduled run; until then it has no captures.
-    const loaded = await store.loadHourlyGradingPairs(slot).catch((error: unknown) => {
+    const loaded = await store.loadHourlyGradingPairs(slot, from).catch((error: unknown) => {
       if ((error as { code?: string }).code === "42P01") return null;
       throw error;
     });
