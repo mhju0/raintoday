@@ -3,7 +3,6 @@ import { parseAsosRows } from "./asosRows.ts";
 import { readResponseBytes } from "../httpResponse.ts";
 import type {
   ObservationStation,
-  PrecipObservation,
   PrecipProviderId,
   SeedComparison,
   SeedProviderForecast,
@@ -268,15 +267,4 @@ export async function buildSeedComparisons(
     endDate: request.endDate,
   });
   return joinSeedComparisons(request.station.id, forecasts, observations, request.now);
-}
-
-/** Adapt a Seed Comparison's observation to the shared observation record. */
-export function seedObservation(comparison: SeedComparison): PrecipObservation {
-  return {
-    stationId: comparison.stationId,
-    date: comparison.targetDate,
-    observedMm: comparison.observedMm,
-    observedAt: comparison.builtAt,
-    source: "kma-asos",
-  };
 }

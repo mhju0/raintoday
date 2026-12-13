@@ -112,15 +112,6 @@ export function writeStoredLocation(input: ChosenForecastLocation): void {
   }
 }
 
-export function clearStoredLocation(): void {
-  try {
-    window.localStorage.removeItem(STORED_LOCATION_KEY);
-    window.localStorage.removeItem(LEGACY_LOCATION_KEY);
-  } catch {
-    // The next visit simply starts at the landing page.
-  }
-}
-
 export type StartPlace =
   /** The address names a valid place. It always wins. */
   | { kind: "url"; location: ChosenForecastLocation }
