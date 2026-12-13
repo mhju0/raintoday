@@ -324,3 +324,155 @@ test("KMA walks earlier forecast issues from one clock across the publication cu
   assert.deepEqual(issues, ["20261128/2000", "20261128/1700"]);
   assert.equal(snapshot.forecastIssuedAt, "2026-11-28T17:00:00+09:00");
 });
+
+test("KMA shares only weather from the same upstream grid cell", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  installFetch({ shortTerm: { body: okJson([...NCST_ITEMS, ...FCST_ITEMS]) } });
+  const seoul = createForecastLocation({ name: "서울", latitude: 37.5665, longitude: 126.978 });
+  const nearby = createForecastLocation({ name: "시청", latitude: 37.5663, longitude: 126.9779 });
+  const busan = createForecastLocation({ name: "부산", latitude: 35.1796, longitude: 129.0756 });
+  assert.deepEqual(seoul.kmaGrid, nearby.kmaGrid);
+  assert.notDeepEqual(seoul.kmaGrid, busan.kmaGrid);
+  const first = await kmaProvider.read(seoul);
+  assert.equal(first.status.availability, "ok");
+  assert.equal(calls.length, 2);
+  const same = await kmaProvider.read(nearby);
+  assert.equal(same.status.fromCache, true);
+  assert.equal(calls.length, 2);
+  const other = await kmaProvider.read(busan);
+  assert.equal(other.status.fromCache, false);
+  assert.equal(calls.length, 4);
+});
+
+// ── Five-day issues and pages ────────────────────────────────────────────────
+
+const kstDay = (days: number): string =>
+  new Date(Date.now() + 9 * 3600_000 + days * 86_400_000).toISOString().slice(0, 10).replaceAll("-", "");
+
+/** A 단기예보 issue shaped like a real 02:00 issue: twelve categories an hour, TMN/TMX per day. */
+function fiveDayIssue(): unknown[] {
+  const rows: unknown[] = [];
+  for (let day = 0; day <= 3; day += 1) {
+    for (let hour = day === 0 ? 3 : 0; hour < 24; hour += 1) {
+      const fcstDate = kstDay(day);
+      const fcstTime = `${String(hour).padStart(2, "0")}00`;
+      for (const category of ["TMP", "UUU", "VVV", "VEC", "WSD", "SKY", "PTY", "POP", "WAV", "PCP", "REH", "SNO"]) {
+        rows.push({ category, fcstDate, fcstTime, fcstValue: category === "PCP" ? "강수없음" : category === "POP" ? "30" : "1" });
+      }
+      if (day > 0 && hour === 6) rows.push({ category: "TMN", fcstDate, fcstTime, fcstValue: "3" });
+      if (day > 0 && hour === 15) rows.push({ category: "TMX", fcstDate, fcstTime, fcstValue: "11" });
+    }
+  }
+  return rows;
+}
+
+function pagedJson(rows: unknown[], page: number, perPage: number, totalCount = rows.length): string {
+  return JSON.stringify({
+    response: {
+      header: { resultCode: "00", resultMsg: "NORMAL_SERVICE" },
+      body: { totalCount, items: { item: rows.slice((page - 1) * perPage, page * perPage) } },
+    },
+  });
+}
+
+/** Serves 실황 normally and pages the 단기예보 issue as data.go.kr does; `page` may override a page. */
+function installPagedFetch(rows: unknown[], options: { totalCount?: number; page?: (n: number) => Response | null } = {}) {
+  const pages: number[] & { signals?: (AbortSignal | null | undefined)[] } = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
+  Object.defineProperty(pages, "signals", { value: signals });
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname.endsWith("/getUltraSrtNcst")) return new Response(okJson(NCST_ITEMS), { status: 200 });
+    const page = Number(url.searchParams.get("pageNo"));
+    pages.push(page);
+    signals.push(init?.signal);
+    const override = options.page?.(page);
+    if (override) return override;
+    return new Response(pagedJson(rows, page, Number(url.searchParams.get("numOfRows")), options.totalCount), { status: 200 });
+  }) as typeof fetch;
+  return pages;
+}
+
+test("a five-day issue longer than one page is read to its end, so the fourth day keeps its KMA row", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  const rows = fiveDayIssue();
+  assert.ok(rows.length > 1000, `fixture has ${rows.length} rows`);
+
+  const pages = installPagedFetch(rows);
+  const paged = await kmaProvider.read();
+  assert.deepEqual(pages, [1, 2]);
+  // Both pages run under one deadline, so paging never lengthens a read's worst case.
+  assert.ok(pages.signals?.[0] instanceof AbortSignal);
+  assert.equal(pages.signals?.[1], pages.signals?.[0]);
+  assert.equal(paged.status.availability, "ok");
+  assert.ok(paged.daily.some((day) => day.date.replaceAll("-", "") === kstDay(3)), "day+3 has TMN and TMX");
+
+  // The same issue served whole: identical hours and days, so nothing is invented or lost.
+  clearCache();
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname.endsWith("/getUltraSrtNcst")) return new Response(okJson(NCST_ITEMS), { status: 200 });
+    return new Response(pagedJson(rows, 1, rows.length), { status: 200 });
+  }) as typeof fetch;
+  const whole = await kmaProvider.read();
+  assert.deepEqual(paged.daily, whole.daily);
+  assert.deepEqual(paged.hourly, whole.hourly);
+});
+
+test("an issue that fits one page, or a page without a total, costs one request as before", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  const short = fiveDayIssue().slice(0, 600);
+  const shortPages = installPagedFetch(short);
+  await kmaProvider.read();
+  assert.deepEqual(shortPages, [1]);
+
+  clearCache();
+  const pages: number[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname.endsWith("/getUltraSrtNcst")) return new Response(okJson(NCST_ITEMS), { status: 200 });
+    pages.push(Number(url.searchParams.get("pageNo")));
+    return new Response(okJson(fiveDayIssue().slice(0, 1000)), { status: 200 });
+  }) as typeof fetch;
+  await kmaProvider.read();
+  assert.deepEqual(pages, [1], "no totalCount means no claim that more rows exist");
+});
+
+test("a later page that fails keeps page one's forecast, and the page count is capped", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  const rows = fiveDayIssue();
+  const failing = installPagedFetch(rows, { page: (n) => (n === 2 ? new Response("upstream error", { status: 500 }) : null) });
+  const snapshot = await kmaProvider.read();
+  assert.deepEqual(failing, [1, 2]);
+  assert.equal(snapshot.status.availability, "ok");
+  assert.ok(snapshot.hourly.length > 0);
+  assert.ok(!snapshot.daily.some((day) => day.date.replaceAll("-", "") === kstDay(3)), "only what page one held");
+
+  clearCache();
+  const capped = installPagedFetch(rows, { totalCount: 50_000 });
+  await kmaProvider.read();
+  assert.deepEqual(capped, [1, 2, 3]);
+});
+
+// ── 초단기실황 with no observation ──────────────────────────────────────────
+
+test("an empty 초단기실황 keeps KMA's valid forecast with no current conditions", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname.endsWith("/getUltraSrtNcst")) return new Response(NO_DATA, { status: 200 });
+    return new Response(okJson(tomorrowForecastItems()), { status: 200 });
+  }) as typeof fetch;
+  const snapshot = await kmaProvider.read();
+  assert.equal(snapshot.status.availability, "ok");
+  assert.equal(snapshot.current, null, "no current conditions are made up from a forecast hour");
+  assert.equal(snapshot.hourly.length, 1);
+  assert.equal(snapshot.hourly[0].precipitationProbability, 20);
+});
+
+test("an empty 초단기실황 with no forecast either is still a failed read", async () => {
+  process.env.KMA_SHORT_TERM_API_KEY = SHORT_TERM_KEY;
+  globalThis.fetch = (async () => new Response(NO_DATA, { status: 200 })) as typeof fetch;
+  const snapshot = await kmaProvider.read();
+  assert.equal(snapshot.status.availability, "error");
+});

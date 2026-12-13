@@ -354,10 +354,6 @@ export class PostgresPerformanceStore implements PerformanceStore {
         create index if not exists performance_captures_providers
         on performance_captures using gin (providers jsonb_path_ops)
       `;
-      await this.#sql`
-        create index if not exists performance_observations_station_date
-        on performance_observations (station_id, date)
-      `;
       // Same-day forecasts from the Morning Slot. A separate table rather than a
       // third cohort: the cohort check above is never altered on an existing
       // database, a morning capture targets the day it is taken on, and its window
@@ -415,10 +411,6 @@ export class PostgresPerformanceStore implements PerformanceStore {
           primary key (station_id, target_date)
         )
       `;
-      await this.#sql`
-        create index if not exists performance_seed_station_date
-        on performance_seed_comparisons (station_id, target_date desc)
-      `;
     }, this.#statementRecovery);
   }
 
@@ -445,14 +437,22 @@ export class PostgresPerformanceStore implements PerformanceStore {
           where id = ${row.id} and active_to is null
         `;
       }
-      for (const station of stations) {
+      // PostgreSQL cannot update the same conflict target twice in one INSERT.
+      // Preserve input order for duplicate IDs, but send normal catalogs in one trip.
+      const batches = activeIds.size === stations.length ? [stations] : stations.map((row) => [row]);
+      for (const batch of batches) {
+        const rows = batch.map((station) => ({
+          id: station.id,
+          name: station.name,
+          network: station.network,
+          latitude: station.latitude,
+          longitude: station.longitude,
+          elevation_m: station.elevationM,
+          active_from: station.activeFrom,
+          active_to: station.activeTo,
+        }));
         await sql`
-          insert into performance_stations (
-            id, name, network, latitude, longitude, elevation_m, active_from, active_to
-          ) values (
-            ${station.id}, ${station.name}, ${station.network}, ${station.latitude},
-            ${station.longitude}, ${station.elevationM}, ${station.activeFrom}, ${station.activeTo}
-          )
+          insert into performance_stations ${sql(rows)}
           on conflict (id) do update set
             name = excluded.name,
             network = excluded.network,
@@ -612,7 +612,23 @@ export class PostgresPerformanceStore implements PerformanceStore {
     `;
   }
 
-  async loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]> {
+  async loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]> {
+    const sql = this.#sql;
+    const rows = slot === "morning"
+      ? await sql<{ station_id: string }[]>`
+          select station_id from performance_morning_captures where target_date = ${targetDate} order by station_id`
+      : slot === "evening"
+        ? await sql<{ station_id: string }[]>`
+            select station_id from performance_evening_captures where target_date = ${targetDate} order by station_id`
+        : await sql<{ station_id: string }[]>`
+            select station_id from performance_captures
+            where target_date = ${targetDate} and cohort = ${slot} order by station_id`;
+    return rows.map((row) => row.station_id);
+  }
+
+  async loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]> {
+    // Bounded in SQL so a report over recent days does not read the whole history.
+    const since = from === undefined ? this.#sql`` : this.#sql`where c.target_date >= ${from}`;
     const rows = slot === "morning"
       ? await this.#sql<HourlyGradingRow[]>`
           select c.station_id, c.target_date::text, c.captured_at::text, c.window_start_hour,
@@ -620,6 +636,7 @@ export class PostgresPerformanceStore implements PerformanceStore {
           from performance_morning_captures c
           join performance_hourly_observations h
             on h.station_id = c.station_id and h.date = c.target_date
+          ${since}
           order by c.target_date, c.station_id
         `
       : await this.#sql<HourlyGradingRow[]>`
@@ -628,6 +645,7 @@ export class PostgresPerformanceStore implements PerformanceStore {
           from performance_evening_captures c
           join performance_hourly_observations h
             on h.station_id = c.station_id and h.date = c.target_date
+          ${since}
           order by c.target_date, c.station_id
         `;
     return rows.map(hourlyPairFromRow);
@@ -735,9 +753,9 @@ export class PostgresPerformanceStore implements PerformanceStore {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError("invalid comparison limit");
     const rows = await this.#sql<SeedComparisonRow[]>`
       select station_id, target_date::text, providers, observed_mm, built_at::text
-      from performance_seed_comparisons
+      from performance_seed_comparisons as seed
       where station_id = ${stationId}
-      order by target_date desc
+      order by seed.target_date desc
       limit ${limit}
     `;
     return rows

@@ -56,6 +56,11 @@ export interface PerformanceStore {
   syncStations(stations: readonly ObservationStation[], catalogDate: string): Promise<void>;
   listStations(): Promise<ObservationStation[]>;
   saveCapture(capture: ForecastCapture): Promise<CaptureWriteResult>;
+  /**
+   * Stations that already hold a capture for one slot's target date. Read-only; a
+   * retry attempt uses it to skip provider reads for rows it could never rewrite.
+   */
+  loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]>;
   /** Insert one Morning Capture; an existing one for the station and date is kept. */
   saveMorningCapture(capture: MorningCapture): Promise<CaptureWriteResult>;
   /** Insert one Evening Capture; an existing one for the station and target date is kept. */
@@ -66,8 +71,9 @@ export interface PerformanceStore {
   /**
    * Every capture of one hourly slot whose target day has hourly rainfall, paired
    * with it, oldest first. Read-only; for grading and the amount-weight report.
+   * `from` (YYYY-MM-DD) keeps only target dates on or after it, in the query.
    */
-  loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]>;
+  loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]>;
   loadCompletedComparisons(
     stationId: string,
     cohort: CaptureCohort,
@@ -190,9 +196,21 @@ export class InMemoryPerformanceStore implements PerformanceStore {
       .map(clone);
   }
 
-  async loadHourlyGradingPairs(slot: HourlySlot): Promise<HourlyGradingPair[]> {
+  async loadCapturedStationIds(slot: CaptureCohort | HourlySlot, targetDate: string): Promise<string[]> {
+    const captures: Iterable<{ stationId: string; targetDate: string; cohort?: CaptureCohort }> =
+      slot === "morning" ? this.#morningCaptures.values()
+        : slot === "evening" ? this.#eveningCaptures.values()
+          : Array.from(this.#captures.values()).filter((capture) => capture.cohort === slot);
+    return Array.from(captures)
+      .filter((capture) => capture.targetDate === targetDate)
+      .map((capture) => capture.stationId)
+      .sort();
+  }
+
+  async loadHourlyGradingPairs(slot: HourlySlot, from?: string): Promise<HourlyGradingPair[]> {
     const captures = slot === "morning" ? this.#morningCaptures : this.#eveningCaptures;
     return Array.from(captures.values())
+      .filter((capture) => from === undefined || capture.targetDate >= from)
       .flatMap((capture) => {
         const observation = this.#hourlyObservations.get(`${capture.stationId}:${capture.targetDate}`);
         return observation ? [{ capture: clone(capture), observation: clone(observation) }] : [];

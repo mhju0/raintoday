@@ -39,7 +39,8 @@ export function forecastHours<T>(
 /** One upstream response normalized into every forecast view consumers need. */
 export interface NormalizedForecast {
   forecastIssuedAt?: string | null;
-  current: CurrentWeather;
+  /** Null when the source answered with a forecast but no current observation. */
+  current: CurrentWeather | null;
   hourly: HourlyForecast[];
   /** Earlier hour-ending amounts in this response, for the current block only. */
   elapsedBlockHours?: HourlyForecast[];

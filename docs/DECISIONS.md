@@ -1921,3 +1921,81 @@ The 35% small-umbrella call, seven-day verdict, hit rate and false-positive
 rate use the same rounded whole percent. A raw 34.5% counts as 35%. Brier
 scores still use raw probabilities. The separate 50% diagnostic in provider
 performance is unchanged. Do not rewrite frozen forecasts.
+
+## 2026-12-13 — A failed Morning wait captures nothing (3.3.2)
+**Status: ACTIVE — 2026-12-14**
+
+**Extends** the 2026-11-04 evening gate to the Morning Slot. The cron, the 07:00 KST
+slot, the three attempts and their spacing are unchanged.
+
+`morning-forecast` let every capture attempt run after any `wait` outcome. If the wait
+job failed (a one-minute checkout timeout, setup, or the slot-wait script), attempt 1
+started at about 01:30 KST with `--schedule`, which skips the manual-hour guard, and
+attempt 2 would also run because attempt 1 had not succeeded. The insert-if-absent
+row is then permanent and is graded as the forecast a reader saw at 07:00.
+
+**Change.** The wait records `opened=true` only after its sleep succeeds, and all three
+attempts require it, as in `evening-forecast`. A failed wait leaves the run red with
+no Morning Capture for that day, which the maintenance review reports.
+
+**Trade-off.** This prefers a missing day to a mistimed one, and a missing capture cannot be
+backfilled. Unlike evening, the morning run has one wait job and no recovery stage. Existing
+captures are untouched. `local-performance` keeps its fail-open wait: an early cohort
+capture is still a valid forecast for tomorrow.
+
+## 2026-12-13 — Capture reruns skip stations already captured (3.3.2)
+**Status: ACTIVE — 2026-12-14**
+
+A capture rerun read every provider again for stations whose capture was already stored.
+The insert-if-absent write then kept the stored row, but a rerun during a provider outage
+could still count those stations as faults. A batch now loads the station ids already
+stored for its slot and target date once, and counts them as existing captures without a
+provider read. They do not feed the outage breaker. If that lookup fails, the batch reads
+every station as before. Stored captures are never rewritten.
+
+## 2026-12-13 — ASOS retries a response body cut off in transit (3.3.2)
+**Status: ACTIVE — 2026-12-14**
+
+A timeout or reset while reading an ASOS body was thrown at once, whereas the same failure
+before the headers arrived was retried. All three ASOS reads now retry it within their
+existing attempts and timeouts. A body over the byte limit still fails at once. A read that
+fails every attempt is still an observation fault, never a dry day or an absence.
+
+## 2026-12-13 — KMA reads a whole 단기예보 issue and keeps a forecast without 실황 (3.3.2)
+**Status: ACTIVE — 2026-12-14**
+
+Since KMA extended 단기예보 to five days (KMA press release, 2024-11-28), an issue can hold
+more rows than the 1000-row page the adapter requested. Only page 1 was read, so the last
+day lost its TMX and its daily row. When `totalCount` exceeds the rows received, later pages
+are now read, up to three pages in total. All pages of one issue share the single 10-second
+deadline a read always had, and each page keeps the byte limit. A later page that fails or
+runs out of time leaves page 1's rows, which is what a read returned before. An issue that
+overflows costs one extra KMA request per read, two only past 2000 rows. Each capture slot
+reads KMA once per station, two requests with 실황, so captures make about 97 × 4 × 2 = 776 a
+day. Paging adds at most 388, or 776 in the two-extra-page case. This
+matters only if it pushes the key past its data.go.kr daily allowance. The allowance is not
+recorded in this repository, so check it on the account.
+
+An empty 초단기실황 (no T1H) used to discard KMA's valid 단기예보. KMA's forecast is now kept
+with no current conditions; serving takes current conditions from the next provider in order.
+Nothing is filled in from a forecast hour. With no forecast either, the read still fails.
+Scoring and blending rules are unchanged.
+
+## 2026-12-13 — Providers get a three-decimal coordinate (3.3.2)
+**Status: ACTIVE — 2026-12-14. Narrows 2026-08-14 "exact coordinate" for
+provider requests only.**
+
+Service-area validation, the KMA grid and the observation-station match still use the exact
+validated coordinate. Forecast providers (Open-Meteo, Pirate Weather, WeatherAPI, Visual
+Crossing) now receive it rounded to three decimal places, about 110 m by 90 m. Every
+provider's model grid is kilometres wide, so this mostly changes what third parties learn about
+a device fix. The rounded point is at most about 70 m away, so a fix that close to a provider's
+cell edge can be read from the neighbouring cell. That is the accepted cost. KMA receives only
+the exact fix's grid, as before, and the station match never moves. KMA caches weather by grid cell because both of its upstream endpoints use that cell alone.
+Other providers use a digest of the request coordinate and the KMA grid. Near a KMA grid line, two
+fixes with the same rounded coordinate keep separate cache entries.
+
+**Not changed.** Captures and the Morning and Evening paths already request at ASOS station
+coordinates. Kakao reverse geocoding still receives the exact fix, because a rounded point can
+name the neighbouring 동 near a boundary. The browser still requests a high-accuracy fix,
+because the station match and the KMA grid use it.

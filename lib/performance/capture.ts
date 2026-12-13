@@ -2,6 +2,7 @@ import { selectComparedForecasts } from "../providers/selection.ts";
 import { createForecastLocation, type ForecastLocation } from "../location.ts";
 import { forecastProviders } from "../providers/registry.ts";
 import type { ProviderSnapshot } from "../types.ts";
+import { captureTargetDate } from "./captureTarget.ts";
 import { blendPrecipitation, candidatePrecipProbability } from "./influence.ts";
 import { buildRecentPerformanceProfile, DEFAULT_PERFORMANCE_POLICY } from "./performance.ts";
 import type { PerformanceStore } from "./store.ts";
@@ -37,21 +38,6 @@ export interface CaptureStationResult {
   faultedProviders: FaultedProvider[];
 }
 
-function koreanDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-function addCalendarDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-}
-
 async function readAllForecasts(location: ForecastLocation): Promise<ProviderSnapshot[]> {
   return Promise.all(forecastProviders.map((provider) => provider.read(location)));
 }
@@ -60,7 +46,7 @@ async function readAllForecasts(location: ForecastLocation): Promise<ProviderSna
 export async function captureStationForecast(
   input: CaptureStationInput,
 ): Promise<CaptureStationResult> {
-  const targetDate = addCalendarDays(koreanDate(input.now), 1);
+  const targetDate = captureTargetDate(input.cohort, input.now);
   const location = createForecastLocation({
     name: input.station.name,
     latitude: input.station.latitude,

@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { InMemoryPerformanceStore } from "./store.ts";
 import { runPerformanceStoreContract } from "./storeContract.ts";
 
-runPerformanceStoreContract("in-memory store", async () => new InMemoryPerformanceStore());
-
 /**
  * The PostgreSQL adapter re-implements bounded selection and station retirement
  * in SQL. Point PERFORMANCE_STORE_CONTRACT_URL at a disposable database to run
@@ -12,6 +10,14 @@ runPerformanceStoreContract("in-memory store", async () => new InMemoryPerforman
  * never be the production URL.
  */
 const contractUrl = process.env.PERFORMANCE_STORE_CONTRACT_URL?.trim();
+
+// URLs can alias the same database through pooling, DNS or driver defaults.
+// Never make destructive tests depend on inferring database identity from URLs.
+if (contractUrl && process.env.PERFORMANCE_DATABASE_URL?.trim()) {
+  throw new Error("Unset PERFORMANCE_DATABASE_URL before running the destructive SQL contract.");
+}
+
+runPerformanceStoreContract("in-memory store", async () => new InMemoryPerformanceStore());
 
 if (contractUrl) {
   const { PostgresPerformanceStore } = await import("./postgres.ts");

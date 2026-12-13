@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createForecastLocation,
   forecastLocationCacheKey,
+  providerRequestLocation,
   locationToKmaGrid,
 } from "./location.ts";
 
@@ -64,7 +65,7 @@ test("locationToKmaGrid matches known Korean forecast-grid points", () => {
   assert.deepEqual(locationToKmaGrid(33.4996, 126.5312), { nx: 53, ny: 38 });
 });
 
-test("forecastLocationCacheKey hides exact coordinates without merging distinct fixes", () => {
+test("forecastLocationCacheKey hides exact coordinates without merging distinct requests", () => {
   const firstFix = createForecastLocation({
     name: "현재 위치",
     latitude: 37.5662,
@@ -87,4 +88,41 @@ test("forecastLocationCacheKey hides exact coordinates without merging distinct 
   assert.notEqual(key, forecastLocationCacheKey(nearbyFix));
   assert.equal(key.includes("37.5662"), false);
   assert.equal(key.includes("126.9782"), false);
+});
+
+test("providers get a three-decimal coordinate while the KMA grid stays on the exact fix", () => {
+  // 37.51051 sits on the 125 side of a KMA grid line; its rounded point 37.511
+  // falls in cell 126. The request keeps the exact fix's cell.
+  const fix = createForecastLocation({ name: "현재 위치", latitude: 37.51051, longitude: 126.9781234 });
+  assert.deepEqual(fix.kmaGrid, { nx: 60, ny: 125 });
+  assert.deepEqual(locationToKmaGrid(37.511, 126.978), { nx: 60, ny: 126 });
+
+  const request = providerRequestLocation(fix);
+  assert.equal(request.latitude, 37.511);
+  assert.equal(request.longitude, 126.978);
+  assert.deepEqual(request.kmaGrid, { nx: 60, ny: 125 });
+  assert.equal(request.name, fix.name);
+  // The validated location itself is untouched.
+  assert.equal(fix.latitude, 37.51051);
+  assert.equal(fix.longitude, 126.9781234);
+});
+
+test("provider cache keys merge only requests that are identical, grid included", () => {
+  const across = providerRequestLocation(
+    createForecastLocation({ name: "현재 위치", latitude: 37.51051, longitude: 126.978 }),
+  );
+  const beside = providerRequestLocation(
+    createForecastLocation({ name: "현재 위치", latitude: 37.51089, longitude: 126.978 }),
+  );
+  // Same rounded coordinate, different KMA cells: KMA would be asked different
+  // questions, so the snapshots must not be shared.
+  assert.equal(across.latitude, beside.latitude);
+  assert.notDeepEqual(across.kmaGrid, beside.kmaGrid);
+  assert.notEqual(forecastLocationCacheKey(across), forecastLocationCacheKey(beside));
+
+  const sameCell = providerRequestLocation(
+    createForecastLocation({ name: "현재 위치", latitude: 37.51091, longitude: 126.97804 }),
+  );
+  assert.deepEqual(sameCell.kmaGrid, beside.kmaGrid);
+  assert.equal(forecastLocationCacheKey(sameCell), forecastLocationCacheKey(beside));
 });

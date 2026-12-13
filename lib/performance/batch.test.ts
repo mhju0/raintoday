@@ -333,7 +333,8 @@ test("a successful existing capture is not repeated while its observation recove
   });
 
   assert.equal(observationCalls, 3);
-  assert.equal(forecastCalls, 2);
+  // Both captures are already stored and can never be rewritten, so no provider is read.
+  assert.equal(forecastCalls, 0);
   assert.equal(result.observationsStored, 2);
   assert.equal(result.observationsRecovered, 1);
   assert.equal(result.capturesExisting, 2);
@@ -889,4 +890,152 @@ test("the Morning Slot stops reading a provider proven down, like a cohort does"
   assert.equal(result.capturesAbandoned, all.length - OUTAGE_EVIDENCE_THRESHOLD);
   assert.equal(result.observationsAbandoned, 0);
   assert.doesNotMatch(result.abandonedReason ?? "", /observation/);
+});
+
+// ── Retry attempts and captures already stored ───────────────────────────────
+
+test("a rerun reads no provider for stations already captured, so their provider faults are not failures", async () => {
+  const store = new InMemoryPerformanceStore();
+  const now = new Date("2026-08-13T18:10:00+09:00");
+  const base = {
+    cohort: "18" as const,
+    now,
+    store,
+    fetchStations: async () => stations,
+    fetchObservation: async (stationId: string, date: string, at: Date) => observed(stationId, date, at),
+    concurrency: 1,
+    retryDelay: async () => {},
+  };
+  await runPerformanceBatch({ ...base, readForecasts: async () => [forecastSnapshot()] });
+  const frozen = await store.loadCaptures("108", "18");
+
+  let reads = 0;
+  const rerun = await runPerformanceBatch({
+    ...base,
+    readForecasts: async () => {
+      reads += 1;
+      return [faultSnapshot()];
+    },
+  });
+  assert.equal(reads, 0);
+  assert.equal(rerun.capturesExisting, 2);
+  assert.equal(rerun.capturesFaulted, 0);
+  assert.deepEqual(rerun.failures, []);
+  assert.deepEqual(await store.loadCaptures("108", "18"), frozen, "the stored capture is untouched");
+});
+
+test("a partly captured cohort reads providers only for the stations still missing", async () => {
+  const store = new InMemoryPerformanceStore();
+  const now = new Date("2026-08-13T18:10:00+09:00");
+  const read: string[] = [];
+  const base = {
+    cohort: "18" as const,
+    now,
+    store,
+    fetchObservation: async (stationId: string, date: string, at: Date) => observed(stationId, date, at),
+    concurrency: 1,
+  };
+  await runPerformanceBatch({ ...base, fetchStations: async () => [stations[0]], readForecasts: async () => [forecastSnapshot()] });
+  const result = await runPerformanceBatch({
+    ...base,
+    fetchStations: async () => stations,
+    readForecasts: async (location) => {
+      read.push(location.name);
+      return [forecastSnapshot()];
+    },
+  });
+  assert.deepEqual(read, ["부산"]);
+  assert.equal(result.capturesExisting, 1);
+  assert.equal(result.capturesInserted, 1);
+  // Another cohort's or another date's capture is not this run's.
+  const morning = await runPerformanceBatch({
+    ...base,
+    cohort: "06",
+    fetchStations: async () => stations,
+    readForecasts: async () => [forecastSnapshot()],
+  });
+  assert.equal(morning.capturesExisting, 0);
+});
+
+test("a store that cannot list existing captures leaves every station read as before", async () => {
+  const store = new InMemoryPerformanceStore();
+  const now = new Date("2026-08-13T18:10:00+09:00");
+  const base = {
+    cohort: "18" as const,
+    now,
+    fetchStations: async () => stations,
+    fetchObservation: async (stationId: string, date: string, at: Date) => observed(stationId, date, at),
+    concurrency: 1,
+  };
+  await runPerformanceBatch({ ...base, store, readForecasts: async () => [forecastSnapshot()] });
+  store.loadCapturedStationIds = async () => { throw new Error("connection reset"); };
+  let reads = 0;
+  const result = await runPerformanceBatch({
+    ...base,
+    store,
+    readForecasts: async () => {
+      reads += 1;
+      return [forecastSnapshot()];
+    },
+  });
+  assert.equal(reads, 2);
+  assert.equal(result.capturesExisting, 2, "the insert still refuses to overwrite");
+  assert.deepEqual(result.failures, []);
+});
+
+test("skipped stations prove nothing about providers, so an outage among the rest still trips the breaker", async () => {
+  const store = new InMemoryPerformanceStore();
+  const now = new Date("2026-08-13T18:10:00+09:00");
+  const all = manyStations(30);
+  const captured = all.filter((_, index) => index % 3 === 0);
+  const base = {
+    cohort: "18" as const,
+    now,
+    store,
+    fetchObservation: async (stationId: string, date: string, at: Date) => observed(stationId, date, at),
+    concurrency: 1,
+    retryDelay: async () => {},
+  };
+  await runPerformanceBatch({ ...base, fetchStations: async () => captured, readForecasts: async () => [forecastSnapshot()] });
+  let reads = 0;
+  const result = await runPerformanceBatch({
+    ...base,
+    fetchStations: async () => all,
+    readForecasts: async () => {
+      reads += 1;
+      return [faultSnapshot()];
+    },
+  });
+  assert.equal(result.capturesExisting, captured.length);
+  assert.equal(reads, OUTAGE_EVIDENCE_THRESHOLD, "the breaker trips on the stations it actually read");
+  assert.equal(result.capturesFaulted, OUTAGE_EVIDENCE_THRESHOLD);
+  assert.equal(result.capturesAbandoned, all.length - captured.length - OUTAGE_EVIDENCE_THRESHOLD);
+});
+
+test("the Morning and Evening Slots skip stations already captured for their own target date", async () => {
+  for (const slot of [
+    { morning: true as const, now: new Date("2026-10-22T07:00:00+09:00") },
+    { evening: true as const, now: new Date("2026-10-21T19:30:00+09:00") },
+  ]) {
+    const store = new InMemoryPerformanceStore();
+    const base = {
+      ...slot,
+      store,
+      fetchStations: async () => stations,
+      fetchHourlyObservations: async () => ({ status: "observed" as const, observations: [] }),
+    };
+    const first = await runPerformanceBatch({ ...base, readForecasts: async () => [morningSnapshot(40)] });
+    assert.equal(first.capturesInserted, 2);
+    let reads = 0;
+    const rerun = await runPerformanceBatch({
+      ...base,
+      readForecasts: async () => {
+        reads += 1;
+        return [faultSnapshot()];
+      },
+    });
+    assert.equal(reads, 0);
+    assert.equal(rerun.capturesExisting, 2);
+    assert.deepEqual(rerun.failures.filter((failure) => failure.phase === "capture"), []);
+  }
 });

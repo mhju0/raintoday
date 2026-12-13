@@ -199,6 +199,32 @@ export function runPerformanceStoreContract(
       assert.equal(evening.length, 1);
       assert.equal(evening[0].capture.windowStartHour, 0);
       assert.deepEqual(evening[0].observation.hours, hourlyObservation("108", "2026-03-02", 9).hours);
+
+      // A lower bound keeps target dates on or after it and changes nothing else.
+      await store.saveHourlyObservation(hourlyObservation("108", "2026-03-03", 4));
+      const all = await store.loadHourlyGradingPairs("morning");
+      assert.deepEqual(all.map((pair) => pair.capture.targetDate), ["2026-03-02", "2026-03-03"]);
+      assert.deepEqual(await store.loadHourlyGradingPairs("morning", "2026-03-02"), all);
+      assert.deepEqual(await store.loadHourlyGradingPairs("morning", "2026-03-03"), all.slice(1));
+      assert.deepEqual(await store.loadHourlyGradingPairs("morning", "2026-03-04"), []);
+      assert.deepEqual(await store.loadHourlyGradingPairs("evening", "2026-03-03"), []);
+    });
+  });
+
+  test(`${adapterName} lists the stations already captured for one slot and target date`, async () => {
+    await withStore(async (store) => {
+      await store.syncStations([station("108"), station("159")], "2026-03-01");
+      await store.saveCapture(capture("108", "2026-03-02", { "open-meteo": 60 }));
+      await store.saveCapture({ ...capture("159", "2026-03-02", { "open-meteo": 60 }), cohort: "18" });
+      await store.saveMorningCapture(morningCapture("159", "2026-03-02"));
+      await store.saveEveningCapture({ ...morningCapture("108", "2026-03-03"), windowStartHour: 0 });
+
+      assert.deepEqual(await store.loadCapturedStationIds("06", "2026-03-02"), ["108"]);
+      assert.deepEqual(await store.loadCapturedStationIds("18", "2026-03-02"), ["159"]);
+      assert.deepEqual(await store.loadCapturedStationIds("06", "2026-03-03"), []);
+      assert.deepEqual(await store.loadCapturedStationIds("morning", "2026-03-02"), ["159"]);
+      assert.deepEqual(await store.loadCapturedStationIds("evening", "2026-03-03"), ["108"]);
+      assert.deepEqual(await store.loadCapturedStationIds("evening", "2026-03-02"), []);
     });
   });
 
@@ -292,6 +318,19 @@ export function runPerformanceStoreContract(
 
       assert.equal(retired?.activeTo, "2026-03-09");
       assert.equal(retained?.activeTo, null);
+    });
+  });
+
+  test(`${adapterName} syncs a full catalog and preserves repeated station order`, async () => {
+    await withStore(async (store) => {
+      const catalog = Array.from({ length: 97 }, (_, i) => station(String(100 + i)));
+      await store.syncStations(catalog, "2026-03-01");
+      assert.deepEqual(await store.listStations(), catalog);
+      const updated = station("108", { name: "Updated", activeFrom: "2026-03-11" });
+      await store.syncStations([...catalog, updated], "2026-03-11");
+      const saved = await store.listStations();
+      assert.equal(saved.length, catalog.length);
+      assert.deepEqual(saved[8], { ...catalog[8], name: updated.name });
     });
   });
 

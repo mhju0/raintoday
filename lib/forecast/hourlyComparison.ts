@@ -1,8 +1,8 @@
 import { HOURLY_BLEND_PROVIDER_IDS } from "../performance/hourlyAmount.ts";
 import type { ProviderSnapshot } from "../types.ts";
+import { kstStamp } from "./kstStamp.ts";
 
 const HOUR_MS = 3_600_000;
-const KST_OFFSET = 9 * HOUR_MS;
 
 export type HourlyProviderId = typeof HOURLY_BLEND_PROVIDER_IDS[number];
 type Amount = number | { lowMm: number; highMm: number | null } | "invalid" | null;
@@ -26,10 +26,6 @@ export interface HourlyComparison {
   dates: [string, string];
   asOf: number;
   sources: HourlyProviderSeries[];
-}
-
-export function kstStamp(at: number): string {
-  return new Date(at + KST_OFFSET).toISOString().slice(0, 16);
 }
 
 function validNumber(value: number | null | undefined, max = Infinity): Chance {

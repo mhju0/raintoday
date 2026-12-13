@@ -4,7 +4,7 @@ import { buildHourlyComparison, type HourlyComparison } from "./forecast/hourlyC
 import { isFreshProvider } from "./providers/read.ts";
 import { selectComparedForecasts } from "./providers/selection.ts";
 import { cachedFetch } from "./cache.ts";
-import type { ForecastLocation } from "./location.ts";
+import { providerRequestLocation, type ForecastLocation } from "./location.ts";
 import {
   buildGradesView,
   gradeWindow,
@@ -390,7 +390,11 @@ export async function readLocalForecast(
 ): Promise<LocalForecastResponse> {
   const now = dependencies.now ?? new Date();
   const cohort = captureCohortAt(now);
-  const snapshotsPromise = (dependencies.readForecasts ?? readAllForecasts)(input.location);
+  // Providers get the coordinate at reduced precision; the station match below
+  // and the KMA grid keep the exact validated fix.
+  const snapshotsPromise = (dependencies.readForecasts ?? readAllForecasts)(
+    providerRequestLocation(input.location),
+  );
   const performancePromise = (dependencies.readEvidence ?? readDatabaseEvidence)(
     input.location,
     input.elevationM,

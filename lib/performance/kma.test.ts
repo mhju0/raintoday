@@ -621,3 +621,62 @@ test("an hourly window with no rows is an absence, and a long one is refused bef
     );
   });
 });
+
+/** A 200 whose body stream dies after the headers, as a 15-second timeout mid-transfer does. */
+function cutOffBody(): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"response":'));
+      controller.error(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    },
+  });
+  return new Response(stream, { status: 200 });
+}
+
+test("an ASOS body cut off in transit is retried like a failed connection, and stays a fault if it never arrives", async () => {
+  await withObservationKey(async () => {
+    const noWait = async () => {};
+    const sequence = (good: string) => {
+      let calls = 0;
+      const impl = (async () => (++calls === 1 ? cutOffBody() : new Response(good, { status: 200 }))) as typeof fetch;
+      return { impl, calls: () => calls };
+    };
+
+    const daily = sequence(asosBody("00", "1.5"));
+    const recovered = await fetchAsosObservation("108", "2026-08-23", AT, daily.impl, noWait);
+    assert.equal(recovered.status, "observed");
+    assert.equal(recovered.observation?.observedMm, 1.5);
+    assert.equal(daily.calls(), 2, "the second attempt reads the observation");
+
+    const hourly = sequence(hourlyBody([{ tm: "2026-10-19 08:00", rn: "1.5" }]));
+    const hourlyRead = await fetchAsosHourlyObservations(
+      "108", "2026-10-19", "2026-10-20", new Date("2026-10-22T07:00:00+09:00"), hourly.impl, noWait,
+    );
+    assert.equal(hourlyRead.status, "observed");
+    assert.equal(hourly.calls(), 2);
+
+    const windowBody = JSON.stringify({ response: { header: { resultCode: "00", resultMsg: "test" }, body: {
+      dataType: "JSON", totalCount: 1, items: { item: [{ tm: "2026-08-22", stnId: "108", sumRn: "2.0" }] },
+    } } });
+    const backfill = sequence(windowBody);
+    const windowRead = await fetchAsosObservationWindow("108", "2026-08-22", "2026-08-23", AT, backfill.impl, noWait);
+    assert.equal(windowRead.status, "observed");
+    assert.equal(backfill.calls(), 2);
+
+    // Every attempt cut off: a retryable transport fault, never an absence or a dry day.
+    let attempts = 0;
+    const exhausted = await read(async () => { attempts += 1; return cutOffBody(); }, noWait);
+    assert.equal(exhausted.status, "failed");
+    assert.equal(exhausted.retryable, true);
+    assert.match(exhausted.reason ?? "", /timed out/);
+    assert.equal(attempts, 3, "all three attempts are spent");
+
+    // A body this code refuses is not a transport failure and is not retried.
+    let oversizedCalls = 0;
+    await assert.rejects(
+      () => read(async () => { oversizedCalls += 1; return new Response(" ".repeat(1_048_577), { status: 200 }); }, noWait),
+      /body too large/,
+    );
+    assert.equal(oversizedCalls, 1);
+  });
+});

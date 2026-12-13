@@ -1,7 +1,8 @@
 # Verifying changes
 
 Use Node 24.15+ in the 24.x line (`nvm use`) and `npm ci`. The lockfile is authoritative. `npm run verify`
-runs lint → route type generation/TypeScript → library, component and route tests → build.
+runs lint → route type generation/TypeScript → the dependency compatibility test → library, component and
+route tests → build.
 Tests use fixtures and do not load `.env.local`. No forecast credentials are required.
 Leave `PERFORMANCE_STORE_CONTRACT_URL` unset for ordinary checks.
 
@@ -101,7 +102,7 @@ disposable database only:
 PERFORMANCE_STORE_CONTRACT_URL=postgres://… node --test lib/performance/storeContract.test.ts
 ```
 
-This suite **TRUNCATEs tables**. Never use `PERFORMANCE_DATABASE_URL` or a shared database.
+This suite **TRUNCATEs tables**. Unset `PERFORMANCE_DATABASE_URL` first. The suite refuses to run when both variables are set. Never point the test URL at a shared database.
 Without the test URL, the SQL contract is reported as skipped. A passing in-memory suite
 alone does not establish SQL behavior.
 

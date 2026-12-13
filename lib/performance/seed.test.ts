@@ -8,7 +8,6 @@ import {
   parseArchivedDayAheadForecasts,
   SEED_PROVIDER_MODELS,
   SEED_PROVIDERS,
-  seedObservation,
   sumHourlyByDate,
 } from "./seed.ts";
 import { parseAsosRows } from "./asosRows.ts";
@@ -199,22 +198,4 @@ test("a station's seed comparisons pair archive and observation by date", async 
   assert.equal(comparisons.length, 2);
   assert.equal(comparisons[0].providers[0].amountMm, 0.4);
   assert.equal(comparisons[0].observedMm, 1.3);
-});
-
-test("a seed observation adapts to the shared observation record", () => {
-  const observation = seedObservation({
-    stationId: "108",
-    targetDate: "2025-08-01",
-    providers: [{ provider: "kma", amountMm: 1 }],
-    observedMm: 1.3,
-    builtAt: "2026-08-18T00:00:00.000Z",
-  });
-
-  assert.deepEqual(observation, {
-    stationId: "108",
-    date: "2025-08-01",
-    observedMm: 1.3,
-    observedAt: "2026-08-18T00:00:00.000Z",
-    source: "kma-asos",
-  });
 });

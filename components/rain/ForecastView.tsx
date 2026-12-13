@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
-import { kstStamp } from "@/lib/forecast/hourlyComparison";
+import { kstStamp } from "@/lib/forecast/kstStamp";
 import { forecastWeek, type LocalForecastView, type LocalForecastWeekDay } from "@/lib/localForecastView";
 import { describeForecastLocationSelection } from "@/lib/locationPrecision";
 import {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { OUTAGE_EVIDENCE_THRESHOLD } from "./batch.ts";
@@ -19,6 +20,30 @@ import {
   secondsUntilSlotOpens,
 } from "./cli.ts";
 import { FALLBACK_STATION_CATALOG } from "./stationCatalog.ts";
+
+test("the hourly amount report validates date bounds before opening PostgreSQL", () => {
+  for (const input of ["--from=2026-02-30", "--from=0000-01-01", "--from", "--from=2024-02-29"]) {
+    const result = spawnSync(process.execPath, [
+      join(import.meta.dirname, "../../scripts/hourly-amount-report.ts"), input,
+    ], { encoding: "utf8", timeout: 10_000, env: { ...process.env, PERFORMANCE_DATABASE_URL: "" } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, input.endsWith("02-29") ? /PERFORMANCE_DATABASE_URL is required/ : /--from must be a calendar date/);
+  }
+});
+
+test("the SQL contract refuses to start with a production URL in the environment", () => {
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, "storeContract.test.ts")], {
+    encoding: "utf8",
+    timeout: 10_000,
+    env: {
+      ...process.env,
+      PERFORMANCE_STORE_CONTRACT_URL: "postgres://audit@127.0.0.1:1/audit",
+      PERFORMANCE_DATABASE_URL: "postgres://audit@127.0.0.1:1",
+    },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unset PERFORMANCE_DATABASE_URL/);
+});
 
 test("strict capture rejects missing or blank provider credentials before opening the store", () => {
   const env = {
@@ -167,6 +192,22 @@ test("the capture workflow passes every credential the capture path reads", () =
       [],
       `the capture reads ${missing.join(", ")} but ${file} never passes it`,
     );
+  }
+});
+
+test("every capture passes schedule and manual inputs through the environment", () => {
+  for (const file of ["local-performance.yml", "morning-forecast.yml", "evening-forecast.yml"]) {
+    const workflow = readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8");
+    const attempts = workflow.split("      - name: ").filter((step) => step.includes("npm run performance:capture"));
+    assert.equal(attempts.length, file === "local-performance.yml" ? 5 : 3);
+    for (const step of attempts) {
+      assert.ok(step.includes("SCHEDULE: ${{ github.event.schedule }}"));
+      assert.ok(step.includes('--schedule="$SCHEDULE"'));
+      if (file === "local-performance.yml") {
+        assert.ok(step.includes("COHORT: ${{ inputs.cohort }}"));
+        assert.ok(step.includes('--cohort="$COHORT"'));
+      }
+    }
   }
 });
 
@@ -632,10 +673,19 @@ for (const { slot, file, flag } of hourlySlots) {
     assert.match(wait, /continue-on-error: true/);
     assert.match(wait, /timeout-minutes: 345/);
     assert.match(bodyOf("capture_1"), /needs: wait/);
-    if (slot === "Morning") {
-      assert.match(bodyOf("capture_1"), /if: \$\{\{ always\(\) && !cancelled\(\) \}\}/);
-      assert.match(bodyOf("capture_2"), /needs:\s*capture_1/);
-      assert.match(bodyOf("capture_3"), /needs:\s*\[capture_1, capture_2\]/);
+    // A capture graded as the forecast seen at the slot must never run before the slot:
+    // every attempt requires the wait's explicit gate, so a failed wait captures nothing.
+    assert.match(wait, /opened: \$\{\{ steps\.open\.outputs\.opened \}\}/);
+    for (const attempt of [1, 2, 3]) {
+      const body = bodyOf(`capture_${attempt}`);
+      const dependencies = body.match(/needs: (.+)/)![1].replace(/[[\] ]/g, "").split(",");
+      assert.deepEqual(dependencies, ["wait", ...Array.from({ length: attempt - 1 }, (_, i) => `capture_${i + 1}`)]);
+      assert.equal(body.match(/if: \$\{\{ (.+) \}\}/)![1], [
+        "always()",
+        "!cancelled()",
+        "needs.wait.outputs.opened == 'true'",
+        ...Array.from({ length: attempt - 1 }, (_, i) => `needs.capture_${i + 1}.outputs.succeeded != 'true'`),
+      ].join(" && "), `${slot} attempt ${attempt} must require an open slot and no previous success`);
     }
     assert.match(bodyOf("capture_2"), /ATTEMPT_OFFSET_SECONDS: "600"/);
     assert.match(bodyOf("capture_3"), /ATTEMPT_OFFSET_SECONDS: "1500"/);
@@ -648,3 +698,39 @@ for (const { slot, file, flag } of hourlySlots) {
     }
   });
 }
+
+test("the Morning wait opens its gate only after the whole wait succeeds", () => {
+  const workflow = workflowFile("morning-forecast.yml");
+  const wait = workflow.slice(workflow.indexOf("\n  wait:\n"), workflow.indexOf("\n  capture_1:\n"));
+  const shell = wait.match(/        run: \|\n((?:          .*\n|\n)+)/)![1].replace(/^ {10}/gm, "");
+  const directory = mkdtempSync(join(tmpdir(), "morning-wait-"));
+  try {
+    const run = (failing: "node" | "sleep" | null) => {
+      const output = join(directory, `output-${failing ?? "none"}`);
+      const script = join(directory, "wait.sh");
+      writeFileSync(script, `
+node() { if [[ "$FAILING" == node ]]; then return 1; fi; echo 19800; }
+sleep() { if [[ "$FAILING" == sleep ]]; then return 1; fi; }
+${shell}`);
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", script], {
+        encoding: "utf8",
+        timeout: 5_000,
+        env: { ...process.env, SCHEDULE: MORNING_SCHEDULE, FAILING: failing ?? "", GITHUB_OUTPUT: output },
+      });
+      assert.ifError(result.error);
+      let opened = "";
+      try { opened = readFileSync(output, "utf8"); } catch { /* nothing written */ }
+      return { status: result.status, opened };
+    };
+    const ok = run(null);
+    assert.equal(ok.status, 0);
+    assert.match(ok.opened, /^opened=true$/m);
+    for (const failing of ["node", "sleep"] as const) {
+      const failed = run(failing);
+      assert.notEqual(failed.status, 0, `a failing ${failing} must fail the wait`);
+      assert.doesNotMatch(failed.opened, /opened=true/, `a failing ${failing} must leave the gate closed`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

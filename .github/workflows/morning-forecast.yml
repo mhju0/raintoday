@@ -24,11 +24,16 @@ permissions:
 # morning forecast taken an hour late is no longer the one people saw. A run that
 # starts after 07:00 still captures, and its `captured_at` says how late it was.
 # A manual dispatch outside 07:00–08:59 KST is refused by the capture itself.
+# Every attempt requires the wait's explicit `opened` gate: a wait that fails or
+# times out leaves the run red rather than capturing hours before 07:00, the same
+# rule as evening-forecast (docs/DECISIONS.md 2026-12-13).
 jobs:
   wait:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     continue-on-error: true
+    outputs:
+      opened: ${{ steps.open.outputs.opened }}
     steps:
       - name: Checkout code
         timeout-minutes: 1
@@ -43,16 +48,18 @@ jobs:
           node-version: "24"
 
       - name: Wait for the Morning Slot to open
+        id: open
         env:
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           seconds="$(node scripts/performance-slot-wait.ts --schedule="$SCHEDULE")"
           echo "Waiting ${seconds}s for the Morning Slot."
           sleep "$seconds"
+          echo "opened=true" >> "$GITHUB_OUTPUT"
 
   capture_1:
     needs: wait
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && needs.wait.outputs.opened == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
@@ -89,7 +96,7 @@ jobs:
         if: steps.setup.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture the rest of today's forecasts and hourly rainfall
         id: capture
@@ -97,6 +104,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -108,15 +116,15 @@ jobs:
           npm run performance:capture -- \
             --morning \
             --require-all-providers \
-            --schedule="${{ github.event.schedule }}"
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
         run: echo "::warning::Morning capture attempt 1 did not succeed; trying a fresh runner."
 
   capture_2:
-    needs: capture_1
-    if: ${{ always() && !cancelled() && needs.capture_1.outputs.succeeded != 'true' }}
+    needs: [wait, capture_1]
+    if: ${{ always() && !cancelled() && needs.wait.outputs.opened == 'true' && needs.capture_1.outputs.succeeded != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     continue-on-error: true
@@ -167,7 +175,7 @@ jobs:
         if: steps.setup.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture the rest of today's forecasts and hourly rainfall
         id: capture
@@ -175,6 +183,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -186,15 +195,15 @@ jobs:
           npm run performance:capture -- \
             --morning \
             --require-all-providers \
-            --schedule="${{ github.event.schedule }}"
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
         run: echo "::warning::Morning capture attempt 2 did not succeed; trying a fresh runner."
 
   capture_3:
-    needs: [capture_1, capture_2]
-    if: ${{ always() && !cancelled() && needs.capture_1.outputs.succeeded != 'true' && needs.capture_2.outputs.succeeded != 'true' }}
+    needs: [wait, capture_1, capture_2]
+    if: ${{ always() && !cancelled() && needs.wait.outputs.opened == 'true' && needs.capture_1.outputs.succeeded != 'true' && needs.capture_2.outputs.succeeded != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     continue-on-error: true
@@ -245,7 +254,7 @@ jobs:
         if: steps.setup.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
-        run: npm ci
+        run: npm ci --omit=dev --omit=optional --ignore-scripts
 
       - name: Capture the rest of today's forecasts and hourly rainfall
         id: capture
@@ -253,6 +262,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         env:
+          SCHEDULE: ${{ github.event.schedule }}
           PERFORMANCE_DATABASE_URL: ${{ secrets.PERFORMANCE_DATABASE_URL }}
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
           KMA_OBSERVATION_API_KEY: ${{ secrets.KMA_OBSERVATION_API_KEY }}
@@ -264,7 +274,7 @@ jobs:
           npm run performance:capture -- \
             --morning \
             --require-all-providers \
-            --schedule="${{ github.event.schedule }}"
+            --schedule="$SCHEDULE"
 
       - name: Report an unsuccessful attempt
         if: always() && steps.capture.outcome != 'success'
@@ -274,6 +284,8 @@ jobs:
     needs: [capture_1, capture_2, capture_3]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
+    # Only reads the attempts' outputs; never inherit the 360-minute default.
+    timeout-minutes: 5
     env:
       CAPTURE_1_SUCCEEDED: ${{ needs.capture_1.outputs.succeeded }}
       CAPTURE_2_SUCCEEDED: ${{ needs.capture_2.outputs.succeeded }}
