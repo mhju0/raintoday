@@ -61,13 +61,10 @@ because the reader is shown what exists; a capture may not, because it is frozen
 and indistinguishable from an honest one. Three evenings of runner egress failure froze
 97 KMA-less captures that no retry could repair, which is why the refusal is absolute.
 
-Refusing and alerting are separate decisions. A refused capture stores nothing, so a few
-are missing data rather than wrong data, and `cohortRunFailed` fails the run only past
-`CAPTURE_FAULT_TOLERANCE` of the cohort. Below that line the counts are still reported and
-a warning names them. The observed separation is wide: clean runs fault none, a transient
-provider blip faulted 3 of 97, a KMA outage faulted all 97. **Observation** reads keep
-zero tolerance — a station ASOS has no row for is an absence, anything else is a fault that
-fails the run at any count.
+Any unresolved provider fault fails the attempt. The annotation lists affected
+station IDs and the log groups provider errors by cause. Later runners skip
+stored forecasts for the same slot and target. Observation errors also fail
+the attempt. An absent ASOS row remains an absence.
 
 The workflow allows five fresh-runner attempts, targeting 0, 10, 25, 40 and 55
 minutes from the first attempt. A late offset runs immediately; capture duration

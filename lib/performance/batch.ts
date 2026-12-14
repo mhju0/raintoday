@@ -151,11 +151,8 @@ const PARTIAL_FAILURE_RETRY_DELAY_MS = DEFAULT_FAILURE_RETRY_MS + 1_000;
  * only two samples of the route ever happen. Establishing an outage once, and
  * cheaply, is what buys the later attempts. See #175.
  *
- * It must stay *above* the cohort's fault tolerance, so that tripping is only
- * ever possible in a run already destined to fail and abandoning can never
- * discard a cohort that would have passed; `cli.test.ts` binds the two. The
- * workflow's next attempt re-walks every station from scratch, so the cost of a
- * false trip is one cheap extra attempt, never lost evidence.
+ * Even one unresolved provider fault fails the attempt. The next runner
+ * skips immutable forecasts already stored for the target.
  */
 export const OUTAGE_EVIDENCE_THRESHOLD = 12;
 

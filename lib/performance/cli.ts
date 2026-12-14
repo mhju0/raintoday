@@ -1,6 +1,5 @@
 import { forecastProviders } from "../providers/registry.ts";
 import type { PerformanceBatchResult } from "./batch.ts";
-import { OUTAGE_EVIDENCE_THRESHOLD } from "./batch.ts";
 import { MORNING_WINDOW_START_HOUR } from "./morning.ts";
 import type { CaptureCohort } from "./types.ts";
 
@@ -15,45 +14,18 @@ export function assertCaptureProvidersConfigured(): void {
   }
 }
 
-/**
- * The share of a cohort that may fault before the run is treated as an outage.
- *
- * A faulted capture stores nothing, so a few of them are missing data, never
- * wrong data — and the retry on a fresh runner fills most of them in. Failing
- * the whole cohort over three transient provider reads out of 97 stations
- * teaches the reader to ignore the alert, which is exactly how #103's nightly
- * red runs stopped carrying information. Observed separation is wide: clean
- * runs fault 0, a blip faulted 3, and an egress blackout faulted all 97.
- */
-export const CAPTURE_FAULT_TOLERANCE = 0.1;
-
-/**
- * The largest cohort for which abandoning a proven-down source is guaranteed not
- * to discard a run that would otherwise have passed.
- *
- * Tripping the outage breaker needs `OUTAGE_EVIDENCE_THRESHOLD` consecutive
- * transport failures; a cohort fails once faults exceed `CAPTURE_FAULT_TOLERANCE`
- * of its stations. While the threshold is the larger of the two, every abandoned
- * run was already red, so the breaker can only ever save time.
- */
-export const OUTAGE_SAFE_COHORT_LIMIT = OUTAGE_EVIDENCE_THRESHOLD / CAPTURE_FAULT_TOLERANCE;
-
-/**
- * Whether a finished cohort should fail its run.
- *
- * Everything is still reported either way; this decides only whether anyone is
- * woken up. Observations keep zero tolerance — they had it before the capture
- * guard existed, they have not been noisy, and #87 is why their alarm is loud.
- *
- * An abandoned pass fails on its own account rather than on the counts it left
- * behind: unattempted stations are deliberately absent from both, so a cohort
- * that stopped early must never be able to read as a quiet success.
- */
+/** Let the workflow retry incomplete attempts. Saved forecasts are immutable. */
 export function cohortRunFailed(result: PerformanceBatchResult): boolean {
-  const tolerated = result.stationCount * CAPTURE_FAULT_TOLERANCE;
-  const faultsWithinTolerance = result.capturesFaulted <= tolerated;
-  const unexpected = result.failures.filter((failure) => failure.kind !== "provider-fault");
-  return result.abandonedReason !== null || unexpected.length > 0 || !faultsWithinTolerance;
+  return result.abandonedReason !== null || result.failures.length > 0 || result.capturesFaulted > 0;
+}
+
+export function captureFaultAnnotation(result: PerformanceBatchResult): string | null {
+  if (!result.capturesFaulted) return null;
+  const stations = result.failures
+    .filter((failure) => failure.kind === "provider-fault")
+    .map((failure) => failure.stationId)
+    .filter((id) => /^\d+$/.test(id));
+  return `::warning title=Incomplete capture::Provider reads failed for ${result.capturesFaulted}/${result.stationCount} stations (${stations.join(", ")}). See FAILURES for causes. This attempt failed.`;
 }
 
 /**

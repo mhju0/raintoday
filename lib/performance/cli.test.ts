@@ -4,22 +4,19 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { OUTAGE_EVIDENCE_THRESHOLD } from "./batch.ts";
 import {
-  CAPTURE_FAULT_TOLERANCE,
+  captureFaultAnnotation,
   cohortRunFailed,
   EVENING_SCHEDULE,
   manualCohortHourMismatch,
   manualEveningHourMismatch,
   manualMorningHourMismatch,
   MORNING_SCHEDULE,
-  OUTAGE_SAFE_COHORT_LIMIT,
   resolveCaptureCohort,
   SCHEDULE_COHORTS,
   SCHEDULE_SLOT_OPENS,
   secondsUntilSlotOpens,
 } from "./cli.ts";
-import { FALLBACK_STATION_CATALOG } from "./stationCatalog.ts";
 
 test("the hourly amount report validates date bounds before opening PostgreSQL", () => {
   for (const input of ["--from=2026-02-30", "--from=0000-01-01", "--from", "--from=2024-02-29"]) {
@@ -340,21 +337,14 @@ test("the capture workflow makes five spaced fresh-runner attempts, identically 
   assert.match(verdict, /No capture attempt succeeded/);
 });
 
-/**
- * A capture fault stores nothing, so a handful of them is missing data, never
- * wrong data. Failing the whole cohort over three transient provider blips out
- * of 97 stations trains the reader to ignore the alert — which is the same way
- * #103's daily red runs stopped meaning anything. The alarm belongs to an
- * outage; a blip is reported and survived.
- */
-test("a cohort survives a few faulted stations and fails on an outage", () => {
+test("a single unresolved provider fault triggers the next runner", () => {
   const base = {
     stationCount: 97,
     observationsStored: 97,
     observationsAbsent: 0,
     observationsFailed: 0,
     observationsRecovered: 0,
-    capturesInserted: 94,
+    capturesInserted: 97,
     capturesExisting: 0,
     capturesSkipped: 0,
     capturesFaulted: 0,
@@ -368,46 +358,25 @@ test("a cohort survives a few faulted stations and fails on an outage", () => {
   };
 
   assert.equal(cohortRunFailed({ ...base, capturesFaulted: 0 }), false, "a clean run passes");
-  assert.equal(
-    cohortRunFailed({ ...base, capturesFaulted: 3 }),
-    false,
-    "3 of 97 is a blip, not an outage",
-  );
-  assert.equal(
-    cohortRunFailed({ ...base, capturesInserted: 0, capturesFaulted: 97 }),
-    true,
-    "a whole cohort that could not be captured must go red",
-  );
-  assert.equal(
-    cohortRunFailed({ ...base, capturesFaulted: Math.ceil(97 * CAPTURE_FAULT_TOLERANCE) + 1 }),
-    true,
-    "just past the tolerance is an outage",
-  );
-});
-
-/**
- * The invariant that makes the #175 outage breaker safe to abandon on. Tripping
- * it needs `OUTAGE_EVIDENCE_THRESHOLD` consecutive transport failures, and a
- * cohort is already red once faults pass `CAPTURE_FAULT_TOLERANCE` of its
- * stations. While the threshold is the larger, abandoning can only ever discard
- * a run that was failing anyway — and the workflow's next attempt re-walks every
- * station, so nothing is lost but the nineteen minutes it took to re-prove.
- *
- * Bind it to the real catalog rather than to a literal: if the nationwide list
- * ever grows past the safe limit, this fails instead of quietly letting the
- * breaker start eating green cohorts.
- */
-test("declaring an outage is impossible before the cohort would already have failed", () => {
-  assert.ok(
-    OUTAGE_EVIDENCE_THRESHOLD > FALLBACK_STATION_CATALOG.length * CAPTURE_FAULT_TOLERANCE,
-    `${FALLBACK_STATION_CATALOG.length} stations tolerate ` +
-      `${FALLBACK_STATION_CATALOG.length * CAPTURE_FAULT_TOLERANCE} faults, which the ` +
-      `${OUTAGE_EVIDENCE_THRESHOLD}-failure outage threshold must stay above`,
-  );
-  assert.ok(
-    FALLBACK_STATION_CATALOG.length < OUTAGE_SAFE_COHORT_LIMIT,
-    `cohorts are safe to abandon up to ${OUTAGE_SAFE_COHORT_LIMIT} stations`,
-  );
+  assert.equal(captureFaultAnnotation(base), null);
+  for (const count of [1, 5, 97]) {
+    const attempt = {
+      ...base,
+      capturesInserted: 97 - count,
+      capturesFaulted: count,
+      failures: Array.from({ length: count }, (_, i) => ({
+        stationId: String(100 + i),
+        phase: "capture" as const,
+        kind: "provider-fault" as const,
+        message: "open-meteo timeout",
+      })),
+    };
+    assert.equal(cohortRunFailed(attempt), true);
+    assert.ok(captureFaultAnnotation(attempt)?.includes(`${count}/97 stations (100`));
+  }
+  const recovered = { ...base, capturesExisting: 92, capturesInserted: 5 };
+  assert.equal(cohortRunFailed(recovered), false);
+  assert.equal(captureFaultAnnotation(recovered), null);
 });
 
 test("an abandoned pass fails its run on its own account", () => {
@@ -439,8 +408,6 @@ test("an abandoned pass fails its run on its own account", () => {
 });
 
 test("a failed observation still fails the cohort at any count", () => {
-  // Unchanged by the capture tolerance: observations kept zero tolerance before
-  // it and have not been noisy. #87 is why their alarm stays loud.
   const result = {
     stationCount: 97,
     observationsStored: 96,
@@ -467,7 +434,7 @@ test("a failed observation still fails the cohort at any count", () => {
   assert.equal(cohortRunFailed(result), true);
 });
 
-test("a failure that is neither an observation nor a tolerated capture fault fails the run", () => {
+test("an unexpected capture error fails the run", () => {
   const result = {
     stationCount: 97,
     observationsStored: 97,

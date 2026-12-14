@@ -2,6 +2,7 @@ import { coverageWarning } from "../lib/performance/coverage.ts";
 import { runPerformanceBatch } from "../lib/performance/batch.ts";
 import {
   assertCaptureProvidersConfigured,
+  captureFaultAnnotation,
   cohortRunFailed,
   manualCohortHourMismatch,
   manualEveningHourMismatch,
@@ -76,18 +77,9 @@ async function main(): Promise<void> {
           "Station activations and retirements are not applied until a catalog read succeeds.",
       );
     }
-    // A handful of refused captures is missing data, never wrong data, and the
-    // retry on a fresh runner fills most of them in. Say so loudly, then let the
-    // run stand: an alert that fires on three stations out of 97 is one nobody
-    // reads by the time it matters.
     const failed = cohortRunFailed(result);
-    if (result.capturesFaulted > 0 && !failed) {
-      console.warn(
-        `WARNING: ${result.capturesFaulted} of ${result.stationCount} stations could not be ` +
-          "captured because a provider read failed. Nothing was stored for them, so the record " +
-          "is short rather than wrong, and the next cohort continues normally.",
-      );
-    }
+    const annotation = captureFaultAnnotation(result);
+    if (annotation) console.warn(annotation);
     if (failed) process.exitCode = 1;
     else if (argv.some((arg) => arg.startsWith("--schedule=") && arg !== "--schedule=")) {
       // Keep the collector's write session free of reporting queries. The reader
