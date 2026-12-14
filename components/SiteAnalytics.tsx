@@ -15,7 +15,7 @@ export function SiteAnalytics() {
   return (
     <>
       <Analytics
-        beforeSend={(event) => ({ ...event, url: analyticsUrl(event.url) })}
+        beforeSend={(event) => ({ ...event, url: event.type === "event" ? new URL(event.url).origin + "/" : analyticsUrl(event.url) })}
       />
       <SpeedInsights
         beforeSend={(event) => ({ ...event, url: analyticsUrl(event.url) })}

@@ -39,9 +39,9 @@ test("the retired weather routes still land on the forecast", async () => {
   }
 });
 
-test("the sitemap advertises the forecast and the 성적표, not the retired page", async () => {
+test("the sitemap advertises the forecast, grades and Seoul guide", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../app/sitemap.ts", import.meta.url), "utf8");
-  assert.match(source, /\["\/", "\/grades"\]/);
+  assert.match(source, /\["\/", "\/grades", "\/seoul"\]/);
   assert.ok(!source.includes("behind-the-data"));
 });

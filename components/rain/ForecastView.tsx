@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { track } from "@vercel/analytics";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/kstStamp";
@@ -324,6 +325,12 @@ export function ForecastView({ forecast, location, receivedAt }: {
             <>
               <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key, button) => {
                 comparisonTriggerRef.current = button;
+                if (openBlock !== key) {
+                  window.dispatchEvent(new window.CustomEvent("product-action", { detail: "interval_opened" }));
+                  if (process.env.NEXT_PUBLIC_ACTION_METRICS === "1" && window.va) {
+                    track("interval_opened");
+                  }
+                }
                 setOpenBlock(openBlock === key ? null : key);
               }} />
               <div className="gleg">

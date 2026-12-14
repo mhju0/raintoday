@@ -81,6 +81,8 @@ export function NoPlaceScreen({ page }: { page: "grades" | "forecast" }) {
       <p className="words">성적은 가까운 관측소의 실제 비와 맞춰 본 기록이라, 어느 지역인지 알아야 보여드릴 수 있어요.</p>
       <div className="actions">
         <Link className="btn2 primary" href="/?choose=1">지역 고르기</Link>
+        <Link className="btn2" href="/grades/method">채점 방식 보기</Link>
+        <Link className="btn2" href="/seoul">서울 예보 예시</Link>
       </div>
     </StateScreen>
   );

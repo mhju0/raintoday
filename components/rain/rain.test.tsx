@@ -225,7 +225,10 @@ test("the 3-hour gauges start at the current block, roll into tomorrow and open 
   assert.equal(app.container.querySelector(".gc .gt")?.textContent, "15–18시", "each block names its range");
   assert.equal([...app.container.querySelectorAll(".nt")].filter((node) => node.textContent === "내일").length, 1, "the first block after midnight is marked");
   assert.equal(app.container.querySelector<HTMLElement>(".gc:nth-child(1) .wl")?.style.height, "15%");
+  const actions: unknown[] = [];
+  window.addEventListener("product-action", event => actions.push((event as CustomEvent).detail), { once: true });
   await app.clickText(".gc", "18–21시");
+  assert.deepEqual(actions, ["interval_opened"]);
   assert.match(app.text(), /오늘 오후 6시부터 3시간/);
   for (const name of ["오늘비", "Open-Meteo", "기상청", "Pirate Weather", "WeatherAPI", "Visual Crossing"]) assert.match(app.text(), new RegExp(name));
   assert.match(app.text(), /— 는 그곳에서 값을 알려주지 않았다는 뜻이에요/, "a service with no amount says so");

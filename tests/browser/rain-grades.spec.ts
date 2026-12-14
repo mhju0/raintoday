@@ -273,10 +273,10 @@ test("the forecast and 성적표 pages share clean, page-specific metadata", asy
   expect(image.headers()["content-type"]).toContain("image/png");
 });
 
-test("crawl routes only advertise the forecast and the 성적표 on production", async ({ request }) => {
+test("crawl routes advertise the forecast, grades and Seoul guide on production", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
   const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
-  expect(locations).toEqual(publicDeployment ? [`${origin}/`, `${origin}/grades`] : []);
+  expect(locations).toEqual(publicDeployment ? [`${origin}/`, `${origin}/grades`, `${origin}/seoul`] : []);
   const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toMatch(/User-Agent: \*\r?\nAllow: \/\r?\nDisallow: \/api\//);
 });
