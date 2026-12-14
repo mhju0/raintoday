@@ -55,7 +55,7 @@ Service health now flags even one missing provider. The site can remain usable
 while this check is red. A collection failure still refuses faulted forecast captures.
 
 - Weekly: inspect failed `local-performance`, `morning-forecast`, `evening-forecast`, `service-health` and `dependency-audit` runs, provider gaps,
-  Dependabot PRs and Vercel/Neon usage. A green capture can still omit faulted stations.
+  Dependabot PRs and Vercel/Neon usage. Check the final attempt and stored coverage for the intended date.
 - Monthly and before significant data changes: take a private backup and restore it to
   an isolated database. Check provider accounts' credential expiry dates and quotas.
 - After deployment: open a forecast and its scoring record, check headers and errors,
@@ -131,8 +131,10 @@ missed forecasts. If no job starts, use the existing stale-run monitor.
    After 12 consecutive station transport failures for a source with no successful
    read in that pass, the outage breaker abandons further work for that source.
    Abandoned observations/captures are reported separately and fail the cohort.
-   The threshold sits above the cohort fault tolerance; the next runner starts
-   another pass without overwriting successful immutable captures.
+   Even one unresolved provider fault fails the attempt. Check the Incomplete
+   capture annotation for station IDs and FAILURES for provider causes. Fresh
+   runners skip saved forecasts for the same target but repeat observation reads.
+   Exhausting all attempts fails the workflow and triggers maintenance monitoring.
    If later reads show that a failed phase has recovered, the batch waits past the
    provider failure cooldown and retries eligible earlier failures once before
    changing runners.
