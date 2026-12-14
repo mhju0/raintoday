@@ -79,6 +79,8 @@ are not configured from this repository:
   only (`instrumentation-client.ts`). Server errors stay in Vercel's logs. A browser with a
   tracker blocker sends nothing.
 - Vercel Web Analytics and Speed Insights report visits and page speed from real visitors.
+  NEXT_PUBLIC_ACTION_METRICS=1 enables counts of Seoul guide clicks and three-hour comparisons.
+  Events contain no custom fields. Only the root or /seoul is sent with each action.
 
 GitHub can disable scheduled workflows in public repositories after 60 days without
 repository activity. A monitor on GitHub cannot report a platform-wide outage or its

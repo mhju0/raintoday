@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GuideLink } from "./guide-link";
 import { EXAMPLE_FORECAST_LOCATIONS } from "@/lib/exampleLocations";
 import { pageMetadata } from "@/lib/siteMetadata";
 import { shareableSearch } from "@/lib/ui/place";
@@ -19,7 +20,7 @@ export default function SeoulGuide() {
           <h1 className="state-h">서울에서 오늘 우산이 필요할까요?</h1>
           <p className="words">먼저 서울의 하루 예보를 보고, 외출할 시간대를 눌러 보세요. 비가 올 확률과 예상 강수량을 함께 볼 수 있어요.</p>
           <div className="actions">
-            <Link className="btn2 primary" href={`/${query}`}>서울 예보 보기</Link>
+            <GuideLink className="btn2 primary" href={`/${query}`}>서울 예보 보기</GuideLink>
             <Link className="btn2" href="/?choose=1">우리 동네 찾기</Link>
           </div>
         </div>
@@ -32,7 +33,7 @@ export default function SeoulGuide() {
         <section className="blk m-text">
           <div className="sech"><h2>같은 시간에도 예보가 갈려요</h2></div>
           <p>그날 오후 3시부터 6시까지 비가 올 확률을 네 곳에서 각각 0%, 30%, 15%, 0%로 봤어요. 오늘비는 이 시간대에 받은 네 값의 평균을 반올림해 11%로 표시했어요. 빠진 예보는 평균에서 빼요.</p>
-          <div className="actions"><Link className="btn2" href={`/grades${query}`}>서울 예보 성적표 보기</Link></div>
+          <div className="actions"><a className="btn2" href={`/grades${query}`}>서울 예보 성적표 보기</a></div>
         </section>
       </div>
     </article>

@@ -403,6 +403,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </p>
           <p>예보: {members.length ? members.join(" · ") : "Open-Meteo · 기상청 · Pirate Weather · WeatherAPI · Visual Crossing"}.</p>
           <p>관측 검증: 기상청 ASOS.</p>
+          <p>방문과 시간대별 예보 조회를 집계할 때 선택한 지역과 좌표는 보내지 않아요.</p>
         </footer>
       </div>
     </>

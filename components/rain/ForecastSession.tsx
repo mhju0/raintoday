@@ -237,6 +237,12 @@ export function ForecastSessionProvider({ children }: { children: ReactNode }) {
     function restore(initial: boolean) {
       cancelRequest();
       setRefreshFailed(false);
+      // Reading the guide should never send a previously saved location.
+      if (window.location.pathname === "/seoul") {
+        setNotice(null);
+        setSession({ kind: "idle" });
+        return;
+      }
       const history = window.history.state;
       const onChooser = history?.raintodayView === "chooser";
       const id = history?.raintodayView === "forecast" ? history.forecastEntry : undefined;
