@@ -13,3 +13,9 @@ export function analyticsUrl(href: string): string {
   url.hash = "";
   return url.toString();
 }
+
+// Never forward a selected place, campaign tag or fragment with an action.
+export function actionUrl(href: string): string {
+  const url = new URL(href);
+  return url.origin + (url.pathname === "/seoul" ? "/seoul" : "/");
+}

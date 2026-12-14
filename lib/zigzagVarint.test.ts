@@ -58,12 +58,14 @@ test("small magnitudes stay short and the continuation bit marks the last byte",
   assert.deepEqual(Array.from(encode([-64])), [0x7f]);
 });
 
-test("a delta of either sign costs the same as its magnitude", () => {
-  fc.assert(
-    fc.property(fc.integer({ min: 1, max: 1_000_000 }), (magnitude) => {
-      assert.equal(encode([magnitude]).length, encode([-magnitude]).length);
-    }),
-  );
+test("negative deltas save a byte exactly at seven-bit boundaries", () => {
+  // In this range 2m and 2m - 1 straddle a byte boundary at 64 and 8192.
+  const check = (magnitude: number) => {
+    const difference = encode([magnitude]).length - encode([-magnitude]).length;
+    assert.equal(difference, magnitude === 64 || magnitude === 8192 ? 1 : 0);
+  };
+  [63, 64, 65, 8191, 8192, 8193].forEach(check);
+  fc.assert(fc.property(fc.integer({ min: 1, max: 1_000_000 }), check));
 });
 
 test("reading past the end yields zeroes rather than throwing", () => {

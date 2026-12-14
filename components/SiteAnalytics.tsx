@@ -3,7 +3,7 @@
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
-import { analyticsUrl } from "@/lib/analyticsUrl";
+import { actionUrl, analyticsUrl } from "@/lib/analyticsUrl";
 
 /**
  * Vercel Web Analytics and Speed Insights, production only: outside production
@@ -15,7 +15,7 @@ export function SiteAnalytics() {
   return (
     <>
       <Analytics
-        beforeSend={(event) => ({ ...event, url: analyticsUrl(event.url) })}
+        beforeSend={(event) => ({ ...event, url: event.type === "event" ? actionUrl(event.url) : analyticsUrl(event.url) })}
       />
       <SpeedInsights
         beforeSend={(event) => ({ ...event, url: analyticsUrl(event.url) })}

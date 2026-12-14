@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { track } from "@vercel/analytics";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { AnswerBlock } from "@/lib/answerView";
 import { kstStamp } from "@/lib/forecast/kstStamp";
@@ -324,6 +325,12 @@ export function ForecastView({ forecast, location, receivedAt }: {
             <>
               <Gauge blocks={strip} now={now} open={openBlock} onToggle={(key, button) => {
                 comparisonTriggerRef.current = button;
+                if (openBlock !== key) {
+                  window.dispatchEvent(new window.CustomEvent("product-action", { detail: "interval_opened" }));
+                  if (process.env.NEXT_PUBLIC_ACTION_METRICS === "1" && window.va) {
+                    track("interval_opened");
+                  }
+                }
                 setOpenBlock(openBlock === key ? null : key);
               }} />
               <div className="gleg">
@@ -396,6 +403,7 @@ export function ForecastView({ forecast, location, receivedAt }: {
           </p>
           <p>예보: {members.length ? members.join(" · ") : "Open-Meteo · 기상청 · Pirate Weather · WeatherAPI · Visual Crossing"}.</p>
           <p>관측 검증: 기상청 ASOS.</p>
+          <p>방문과 시간대별 예보 조회를 집계할 때 선택한 지역과 좌표는 보내지 않아요.</p>
         </footer>
       </div>
     </>

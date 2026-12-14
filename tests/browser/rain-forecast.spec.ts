@@ -133,6 +133,26 @@ test("the loading column wraps a long place name from a shared URL", async ({ pa
   expect(fitsColumn).toBe(true);
 });
 
+for (const [link, heading] of [["서울 예보 보기", "#forecast-heading"], ["서울 예보 성적표 보기", "#grades-heading"]]) {
+  for (const returning of [false, true]) {
+    test(`Seoul guide opens ${link} without loading a previous place (returning: ${returning})`, async ({ page }) => {
+      if (returning) {
+        await page.addInitScript(() => {
+          localStorage.setItem("raintoday.last-location.v1", JSON.stringify({
+            name: "부산광역시", latitude: 35.18, longitude: 129.075, elevationM: null, selection: { kind: "area", areaKind: "administrative-area" },
+          }));
+        });
+      }
+      const bodies = await open(page, "/seoul");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(bodies).toHaveLength(0);
+      await page.getByRole("link", { name: link, exact: true }).click();
+      await expect(page.locator(heading)).toBeVisible();
+      expect(bodies.map((body) => body.name)).toEqual(["서울특별시"]);
+    });
+  }
+}
+
 test("a place in the address wins over the remembered place, and a returning visitor opens at the remembered one", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("raintoday.last-location.v1", JSON.stringify({

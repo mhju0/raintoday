@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: contentSecurityPolicy },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Referrer-Policy", value: "strict-origin" },
           { key: "X-DNS-Prefetch-Control", value: "off" },
           ...(isProduction
             ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }]

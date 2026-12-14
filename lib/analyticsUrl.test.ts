@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { analyticsUrl } from "./analyticsUrl.ts";
+import { actionUrl, analyticsUrl } from "./analyticsUrl.ts";
 
 test("a shared forecast link is reported without its coordinates or place name", () => {
   assert.equal(
@@ -26,4 +26,11 @@ test("the path is kept and the fragment is dropped", () => {
     analyticsUrl("https://raintoday.vercel.app/behind-the-data?station=108#top"),
     "https://raintoday.vercel.app/behind-the-data",
   );
+});
+
+test("actions report only the public guide or root without location or campaign data", () => {
+  const origin = "https://raintoday.vercel.app";
+  assert.equal(actionUrl(origin + "/seoul?utm_source=test#place"), origin + "/seoul");
+  assert.equal(actionUrl(origin + "/?lat=37&lon=127&name=home"), origin + "/");
+  assert.equal(actionUrl(origin + "/private-path"), origin + "/");
 });
