@@ -2,7 +2,7 @@
 
 Rain forecasts for South Korea, with the evidence behind tomorrow’s forecast.
 
-**[Live app](https://raintoday.vercel.app)** · [성적표: how forecasts are graded](https://raintoday.vercel.app/grades)
+**[Live app](https://raintoday.vercel.app)** · [서울 시간대별 강수확률 보는 법](https://raintoday.vercel.app/seoul) · [성적표: how forecasts are graded](https://raintoday.vercel.app/grades)
 
 One answer per day: the chance of rain, whether to take an umbrella, and a water gauge for every three hours. Tap a block to see what each of the five weather providers said for it. A 성적표 page grades the providers against station observations over the last 30 days and ranks them once enough days are on record. The interface is Korean, follows the device’s light or dark setting, and opens on a search page for first visits; choose 서울, 부산, 제주 or 강릉 to try it without sharing device location.
 
