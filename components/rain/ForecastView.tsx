@@ -209,13 +209,14 @@ export function ForecastView({ forecast, location, receivedAt }: {
     if (openDay === null) return;
     const panel = document.getElementById(`cmp-day-${openDay}`);
     const first = panel?.querySelector("li");
-    if (!panel || !first) return;
+    const trigger = panel?.previousElementSibling;
+    if (!trigger || !first) return;
     const viewport = window.visualViewport;
     const offset = viewport?.offsetTop ?? 0;
-    const top = Math.floor(panel.getBoundingClientRect().top - offset);
+    const top = Math.floor(trigger.getBoundingClientRect().top - offset);
     const bottom = first.getBoundingClientRect().bottom - offset;
     const overflow = Math.ceil(bottom - (viewport?.height ?? window.innerHeight));
-    // Keep the heading on screen even when the enlarged panel exceeds the viewport.
+    // Never scroll the focused day offscreen to fit an enlarged comparison.
     if (top < 0 || overflow > 0) {
       window.scrollBy({ top: top < 0 ? top : Math.min(top, overflow), behavior: "instant" });
     }

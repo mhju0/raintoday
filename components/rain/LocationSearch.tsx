@@ -75,14 +75,16 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
       // On short screens scroll within the list before scrolling the input away.
       const available = Math.max(44, Math.floor(height - (top - input.top)));
       list.style.maxHeight = `min(15rem, ${available}px)`;
-      const selected = option.getBoundingClientRect();
+      // A tall match can exceed the popup. Reveal its name before its secondary label.
+      const target = option.clientHeight > list.clientHeight ? option.querySelector("span") ?? option : option;
+      const selected = target.getBoundingClientRect();
       const bottom = top + list.clientHeight;
-      if (selected.top < top) list.scrollTop += Math.floor(selected.top - top);
+      if (selected.top < top || selected.height > list.clientHeight) list.scrollTop += Math.floor(selected.top - top);
       else if (selected.bottom > bottom) list.scrollTop += Math.ceil(selected.bottom - bottom);
       if (!scrollPage) return;
       const viewportTop = viewport?.offsetTop ?? 0;
       const viewportBottom = viewportTop + height;
-      const visible = option.getBoundingClientRect();
+      const visible = target.getBoundingClientRect();
       const room = Math.max(0, Math.floor(input.top - viewportTop));
       if (visible.bottom > viewportBottom) {
         window.scrollBy({ top: Math.min(room, Math.ceil(visible.bottom - viewportBottom)), behavior: "instant" });

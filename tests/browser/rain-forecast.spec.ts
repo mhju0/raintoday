@@ -125,6 +125,22 @@ test("leaving a pending search keeps empty results and retry feedback available"
   await expect(page.getByRole("listbox")).toBeHidden();
 });
 
+test("a short viewport prioritizes the district name and keeps the day trigger visible", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 210 });
+  await open(page, "/");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const input = page.getByRole("combobox");
+  await input.fill("서울");
+  await expect(page.getByRole("option").locator("span")).toBeInViewport({ ratio: 1 });
+  await input.press("Enter");
+  const row = page.locator(".day").first();
+  await row.focus();
+  await row.press("Enter");
+  await expect(page.locator(".week .cmp h3")).toBeInViewport();
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 1 });
+});
+
 test("arrowing through a long list keeps the active match and input visible in landscape", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await open(page, "/");
