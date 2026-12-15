@@ -41,7 +41,7 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
   const [composition, setComposition] = useState<string | null>(null);
   const searching = search.status === "searching";
   const visibleResults = expanded ? results : [];
-  const message = notice ?? (expanded && search.status in SEARCH_MESSAGES
+  const message = notice ?? (composition === null && search.status in SEARCH_MESSAGES
     ? SEARCH_MESSAGES[search.status as keyof typeof SEARCH_MESSAGES]
     : null);
   const messageShown = !searching && message !== null;
@@ -298,6 +298,7 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
                   inputRef.current?.focus();
                   revealResult.current = true;
                   setExpanded(true);
+                  setActiveIndex(0);
                   setNotice(null);
                   search.retry();
                 }}>다시 시도</button>

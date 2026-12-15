@@ -95,6 +95,36 @@ test("search keeps its anchor through font load and results, then releases focus
   await expect(input).toHaveValue("서울");
 });
 
+test("leaving a pending search keeps empty results and retry feedback available", async ({ page }) => {
+  await open(page, "/");
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/locations/search**", async route => {
+    await pending.promise;
+    await route.fulfill({ status: 503, json: {} });
+  }, { times: 1 });
+  const input = page.getByRole("combobox");
+  await input.fill("서울");
+  await expect(page.locator(".field button")).toHaveText("찾는 중");
+  await input.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "현재 위치 사용" })).toBeFocused();
+  pending.resolve();
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(input).toHaveValue("서울");
+  await expect(page.getByRole("option", { selected: true })).toBeVisible();
+
+  const empty = Promise.withResolvers<void>();
+  await page.route("**/api/locations/search**", async route => {
+    await empty.promise;
+    await route.fulfill({ json: { results: [] } });
+  });
+  await input.fill("없는곳");
+  await page.locator("h1").click();
+  empty.resolve();
+  await expect(page.getByText(/일치하는 행정구역을 찾지 못했어요/)).toBeVisible();
+  await expect(page.getByRole("listbox")).toBeHidden();
+});
+
 test("arrowing through a long list keeps the active match and input visible in landscape", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await open(page, "/");
