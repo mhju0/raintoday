@@ -46,9 +46,73 @@ test("the landing search keeps room for a query at 320px and 200% text", async (
   expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(680);
   expect((await submit.boundingBox())!.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
   await input.fill("서울");
-  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(page.getByRole("option").first()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
   await input.press("Enter");
   await expect(page.locator("#forecast-heading")).toBeVisible();
+});
+
+test("search keeps its anchor through font load and results, then releases focus to GPS", async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 844 });
+  const font = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<void>();
+  await page.route("**/*WantedSans*", async route => {
+    await font.promise;
+    await route.continue();
+  });
+  await page.route("**/api/locations/search**", async route => {
+    await response.promise;
+    await route.fulfill({ json: { results: Array.from({ length: 5 }, (_, i) => ({ ...searchCandidate, id: String(i) })) } });
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const input = page.getByRole("combobox");
+  const submit = page.locator(".field button");
+  const before = await input.boundingBox();
+  font.resolve();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await input.boundingBox()).toEqual(before);
+  const idle = await submit.boundingBox();
+  await input.fill("서울");
+  await expect(submit).toHaveText("찾는 중");
+  expect(await submit.boundingBox()).toEqual(idle);
+  response.resolve();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  expect(await submit.boundingBox()).toEqual(idle);
+  await input.press("Tab");
+  await expect(submit).toBeFocused();
+  await submit.press("Escape");
+  await expect(list).toBeHidden();
+  await submit.press("Shift+Tab");
+  await input.press("ArrowDown");
+  await expect(list).toBeVisible();
+  await input.press("Tab");
+  await submit.press("Tab");
+  const gps = page.getByRole("button", { name: "현재 위치 사용" });
+  await expect(gps).toBeFocused();
+  await expect(list).toBeHidden();
+  await gps.click({ trial: true });
+  await expect(input).toHaveValue("서울");
+});
+
+test("arrowing through a long list keeps the active match and input visible in landscape", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page, "/");
+  await page.route("**/api/locations/search**", route => route.fulfill({
+    json: { results: ["종로구", "중구", "강남구", "강동구", "마포구"].map(name => ({
+      ...searchCandidate, id: name, name, label: `서울특별시 ${name}`,
+    })) },
+  }));
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const input = page.getByRole("combobox");
+  await input.fill("서울");
+  await expect(page.getByRole("option")).toHaveCount(5);
+  for (let index = 0; index < 5; index++) {
+    if (index > 0) await input.press("ArrowDown");
+    const selected = page.getByRole("option", { selected: true });
+    await expect(selected.locator("span")).toBeInViewport({ ratio: 1 });
+    await expect(input).toBeInViewport({ ratio: 1 });
+  }
 });
 
 for (const previous of [false, true]) {
@@ -199,17 +263,80 @@ test("arrow keys move focus between the blocks, Home and End jump to the ends", 
   await expect(blocks.nth(0)).toBeFocused();
 });
 
-test("every control is at least 44px tall or wide to tap", async ({ page }) => {
+test("actions including footer links and disclosures have 44px touch targets", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/${SEOUL_QUERY}`);
-  await expect(page.locator("#forecast-heading")).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const controls = page.locator("button:visible, nav a:visible");
-  await expect.poll(() => controls.evaluateAll((nodes) =>
-    nodes.map((node) => ({ label: node.textContent?.trim().slice(0, 20), box: node.getBoundingClientRect() }))
-      .filter(({ box }) => box.height < 43.5 && box.width < 43.5)
-      .map(({ label }) => label),
-  )).toEqual([]);
+  for (const heading of ["forecast", "grades", "method"]) {
+    await expect(page.locator(`#${heading}-heading`)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const controls = page.locator("button:visible, a:visible, summary:visible");
+    expect(await controls.evaluateAll((nodes) =>
+      nodes.filter(node => {
+        const box = node.getBoundingClientRect();
+        return box.height < 43.5 || box.width < 43.5;
+      }).map(node => node.textContent),
+    )).toEqual([]);
+    if (heading !== "method") await page.locator(".trust a").click();
+  }
+});
+
+test("weekly rows use a common scale and retain complete values as text grows", async ({ page }) => {
+  const forecast = structuredClone(seoulForecast());
+  Object.assign(forecast.week![0], { probability: 100, amountMm: 123.4 });
+  Object.assign(forecast.week![2], { probability: null, amountMm: null });
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.route("**/api/local-forecast", route => route.fulfill({ json: forecast }));
+  await page.goto(`/${SEOUL_QUERY}`);
+  await expect(page.locator(".day")).toHaveCount(7);
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const scale of ["100%", "200%"]) {
+      await page.evaluate(async size => {
+        document.documentElement.style.fontSize = size;
+        await document.fonts.ready;
+      }, scale);
+      const tracks = await page.locator(".day").evaluateAll(rows => rows.map(row => {
+        const value = row.querySelector(".mm")!.getBoundingClientRect();
+        const card = row.closest(".week")!.getBoundingClientRect();
+        return value.right <= card.right && row.scrollWidth <= row.clientWidth
+          ? row.querySelector(".lvl")!.getBoundingClientRect().width : 0;
+      }));
+      expect(Math.min(...tracks), `${width} at ${scale}`).toBeGreaterThan(0);
+      expect(Math.max(...tracks) - Math.min(...tracks)).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("day comparison reveals the first reading and leaves visible rows in place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/${SEOUL_QUERY}`);
+  const row = page.locator(".day").first();
+  await row.evaluate(node => node.scrollIntoView({ block: "end" }));
+  await row.press("Enter");
+  await expect(page.locator(".week .cmp h3")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".week .cmp li").first()).toBeInViewport({ ratio: 1 });
+  await expect(row).toBeFocused();
+  await row.click();
+  await row.evaluate(node => node.scrollIntoView({ block: "center" }));
+  const before = await row.boundingBox();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  expect(await row.boundingBox()).toEqual(before);
+});
+
+test("unknown and dry gauges have no fill while a small positive chance stays visible", async ({ page }) => {
+  const forecast = structuredClone(seoulForecast());
+  const blocks = forecast.blocks![1].blocks;
+  [null, 0, 1].forEach((probability, index) => { blocks[index].probability = probability; });
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.route("**/api/local-forecast", route => route.fulfill({ json: forecast }));
+  await page.goto(`/${SEOUL_QUERY}`);
+  await page.locator(".tabs button").last().click();
+  const gauges = page.locator(".gc");
+  await expect(gauges.nth(0)).toHaveAccessibleName(/알 수 없음/);
+  await expect(gauges.nth(1)).toHaveAccessibleName(/확률 0퍼센트/);
+  for (const i of [0, 1]) await expect(gauges.nth(i).locator(".wl")).toHaveCount(0);
+  await expect(gauges.nth(2).locator(".wl")).toBeVisible();
 });
 
 test("a missing block feed leaves the answer and says the hours could not load", async ({ page }) => {
