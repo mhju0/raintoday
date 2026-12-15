@@ -32,15 +32,16 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
   const [activeIndex, setActiveIndex] = useState(0);
   const [locating, setLocating] = useState(false);
   const listboxId = useId();
+  const fieldRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const revealKeyboardResult = useRef(false);
+  const revealResult = useRef(false);
   const fixGeneration = useRef(0);
   const composing = useRef(false);
   const [composition, setComposition] = useState<string | null>(null);
   const searching = search.status === "searching";
   const visibleResults = expanded ? results : [];
-  const message = notice ?? (expanded && search.status in SEARCH_MESSAGES
+  const message = notice ?? (composition === null && search.status in SEARCH_MESSAGES
     ? SEARCH_MESSAGES[search.status as keyof typeof SEARCH_MESSAGES]
     : null);
   const messageShown = !searching && message !== null;
@@ -50,28 +51,52 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
 
-  // Typing scrolls only the popup; explicit arrow navigation may also bring the
-  // option into the phone's visible screen above the keyboard.
+  // A tap outside the field does not necessarily move focus in Safari.
+  useEffect(() => {
+    if (!expanded || (!searching && !results.length)) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!fieldRef.current?.contains(event.target as Node)) setExpanded(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [expanded, searching, results.length]);
+
+  // Reveal the initial match and keyboard selections, never chase pointer hover.
   useLayoutEffect(() => {
-    const reveal = revealKeyboardResult.current;
-    revealKeyboardResult.current = false;
     const list = listRef.current;
     const option = list?.children[activeIndex];
     if (!expanded || !list || !option) return;
-    const bounds = list.getBoundingClientRect();
-    const selected = option.getBoundingClientRect();
-    const top = bounds.top + list.clientTop;
-    const bottom = top + list.clientHeight;
-    if (selected.top < top) list.scrollTop += selected.top - top;
-    else if (selected.bottom > bottom) list.scrollTop += selected.bottom - bottom;
-    if (reveal) {
-      const viewport = window.visualViewport;
+    const viewport = window.visualViewport;
+    const reveal = (scrollPage: boolean) => {
+      const input = inputRef.current?.getBoundingClientRect();
+      if (!input) return;
+      const height = viewport?.height ?? window.innerHeight;
+      const top = list.getBoundingClientRect().top;
+      // On short screens scroll within the list before scrolling the input away.
+      const available = Math.max(44, Math.floor(height - (top - input.top)));
+      list.style.maxHeight = `min(15rem, ${available}px)`;
+      // A tall match can exceed the popup. Reveal its name before its secondary label.
+      const target = option.clientHeight > list.clientHeight ? option.querySelector("span") ?? option : option;
+      const selected = target.getBoundingClientRect();
+      const bottom = top + list.clientHeight;
+      if (selected.top < top || selected.height > list.clientHeight) list.scrollTop += Math.floor(selected.top - top);
+      else if (selected.bottom > bottom) list.scrollTop += Math.ceil(selected.bottom - bottom);
+      if (!scrollPage) return;
       const viewportTop = viewport?.offsetTop ?? 0;
-      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const visible = option.getBoundingClientRect();
-      if (visible.bottom > viewportBottom) window.scrollBy({ top: visible.bottom - viewportBottom, behavior: "instant" });
-      else if (visible.top < viewportTop) window.scrollBy({ top: visible.top - viewportTop, behavior: "instant" });
-    }
+      const viewportBottom = viewportTop + height;
+      const visible = target.getBoundingClientRect();
+      const room = Math.max(0, Math.floor(input.top - viewportTop));
+      if (visible.bottom > viewportBottom) {
+        window.scrollBy({ top: Math.min(room, Math.ceil(visible.bottom - viewportBottom)), behavior: "instant" });
+      } else if (visible.top < viewportTop) {
+        window.scrollBy({ top: visible.top - viewportTop, behavior: "instant" });
+      }
+    };
+    reveal(revealResult.current);
+    revealResult.current = false;
+    const resize = () => reveal(viewport?.scale === 1 && document.activeElement === inputRef.current);
+    viewport?.addEventListener("resize", resize);
+    return () => viewport?.removeEventListener("resize", resize);
   }, [activeIndex, expanded, results]);
 
   // An in-flight search must not land on a place the visitor already committed.
@@ -134,13 +159,13 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
     if (results.length === 0) return;
     const last = results.length - 1;
     if (!expanded) {
-      revealKeyboardResult.current = true;
+      revealResult.current = true;
       setExpanded(true);
       setActiveIndex(delta === 1 ? 0 : last);
       return;
     }
     const next = delta === 1 ? (activeIndex + 1) % results.length : activeIndex <= 0 ? last : activeIndex - 1;
-    revealKeyboardResult.current = next !== activeIndex;
+    revealResult.current = next !== activeIndex;
     setActiveIndex(next);
   };
 
@@ -154,10 +179,26 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
           if (composing.current) return;
           const selected = visibleResults[activeIndex];
           if (selected) chooseResult(selected);
+          else if (results.length) move(1);
           else if (query.trim().length < 2) setNotice(SEARCH_MESSAGES["too-short"]);
         }}
       >
-        <div className="field">
+        <div
+          className="field"
+          ref={fieldRef}
+          onBlur={(event) => {
+            if ((searching || results.length) && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+              setExpanded(false);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !composing.current && !event.nativeEvent.isComposing) {
+              setExpanded(false);
+              setActiveIndex(-1);
+              setNotice(null);
+            }
+          }}
+        >
           <label className="sr search-label" htmlFor="location-search">지역 검색</label>
           <input
             id="location-search"
@@ -180,7 +221,7 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
                 return;
               }
               if (event.target.value === query) return;
-              revealKeyboardResult.current = false;
+              revealResult.current = true;
               search.updateQuery(event.target.value);
               setExpanded(true);
               setActiveIndex(0);
@@ -195,6 +236,7 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
             onCompositionEnd={(event) => {
               composing.current = false;
               setComposition(null);
+              revealResult.current = true;
               search.updateQuery(event.currentTarget.value);
               setActiveIndex(0);
               setExpanded(true);
@@ -211,11 +253,6 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
               } else if (event.key === "Enter" && visibleResults[activeIndex]) {
                 event.preventDefault();
                 chooseResult(visibleResults[activeIndex]);
-              } else if (event.key === "Escape") {
-                // Collapse and keep the matches, so there is a way back without retyping.
-                setExpanded(false);
-                setActiveIndex(-1);
-                setNotice(null);
               }
             }}
           />
@@ -226,6 +263,7 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
             className="results"
             aria-label="대한민국 행정구역 검색 결과"
             role="listbox"
+            tabIndex={-1}
             hidden={visibleResults.length === 0}
           >
             {visibleResults.map((result, index) => (
@@ -258,7 +296,14 @@ export function LocationSearch({ onChoose, autoFocus = false }: {
             {search.retryAvailable && (
               <>
                 {" "}
-                <button type="button" className="linkbtn" onClick={() => { setNotice(null); search.retry(); }}>다시 시도</button>
+                <button type="button" className="linkbtn" onClick={() => {
+                  inputRef.current?.focus();
+                  revealResult.current = true;
+                  setExpanded(true);
+                  setActiveIndex(0);
+                  setNotice(null);
+                  search.retry();
+                }}>다시 시도</button>
               </>
             )}
           </p>

@@ -254,8 +254,9 @@ export function GradesView({ forecast, location }: { forecast: LocalForecastView
         <footer className="foot">
           <p>
             {station}
-            {dateLine ? ` · ${dateLine}` : ""} · <Link href={`/${query}`}>예보로 돌아가기</Link>
+            {dateLine ? ` · ${dateLine}` : ""}
           </p>
+          <Link href={`/${query}`}>예보로 돌아가기</Link>
           <p>예보는 예보일 뿐이라 실제 날씨와 다를 수 있어요. 성적은 이 관측소의 최근 기록이라, 다른 지역이나 앞으로의 날씨를 보장하지 않아요.</p>
         </footer>
       </div>

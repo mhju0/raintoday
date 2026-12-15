@@ -158,7 +158,9 @@ function Gauge({ blocks, now, open, onToggle }: {
             <span className={`nt${nextDay && !current ? " nd" : ""}`} aria-hidden="true">{current ? "지금" : nextDay ? "내일" : ""}</span>
             <span className="gp num" aria-hidden="true">{p === null ? "—" : <>{p}<span>%</span></>}</span>
             <span className="tank" aria-hidden="true">
-              <i className="wl" style={{ height: `${p ?? 0}%` }}>{open === key && <b className="rg" />}</i>
+              {p !== null && p > 0 && (
+                <i className="wl" style={{ height: `${p}%` }}>{open === key && <b className="rg" />}</i>
+              )}
             </span>
             <span className="gt" aria-hidden="true">{block.startHour}–{end}시</span>
             <span className="gm" aria-hidden="true">{mmText(block.amountMm)}</span>
@@ -202,6 +204,23 @@ export function ForecastView({ forecast, location, receivedAt }: {
       heading.focus({ preventScroll: true });
     }
   }, [openBlock]);
+
+  useEffect(() => {
+    if (openDay === null) return;
+    const panel = document.getElementById(`cmp-day-${openDay}`);
+    const first = panel?.querySelector("li");
+    const trigger = panel?.previousElementSibling;
+    if (!trigger || !first) return;
+    const viewport = window.visualViewport;
+    const offset = viewport?.offsetTop ?? 0;
+    const top = Math.floor(trigger.getBoundingClientRect().top - offset);
+    const bottom = first.getBoundingClientRect().bottom - offset;
+    const overflow = Math.ceil(bottom - (viewport?.height ?? window.innerHeight));
+    // Never scroll the focused day offscreen to fit an enlarged comparison.
+    if (top < 0 || overflow > 0) {
+      window.scrollBy({ top: top < 0 ? top : Math.min(top, overflow), behavior: "instant" });
+    }
+  }, [openDay]);
 
   if (!selected || !day) {
     return (
