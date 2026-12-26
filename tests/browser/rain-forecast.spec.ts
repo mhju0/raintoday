@@ -577,8 +577,10 @@ test("under reduced motion the water is a single still frame and nothing animate
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const state = await page.locator("canvas").first().getAttribute("data-water");
-  expect(["still", "off"]).toContain(state);
+  const canvas = page.locator("canvas").first();
+  // The canvas appears a moment before its state is set, so wait for the state.
+  await expect(canvas).toHaveAttribute("data-water");
+  expect(["still", "off"]).toContain(await canvas.getAttribute("data-water"));
   const running = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").length);
   expect(running).toBe(0);
 });
@@ -586,6 +588,7 @@ test("under reduced motion the water is a single still frame and nothing animate
 test("the water pauses when the tab is hidden", async ({ page }) => {
   await open(page, "/");
   const canvas = page.locator("canvas").first();
+  await expect(canvas).toHaveAttribute("data-water");
   test.skip((await canvas.getAttribute("data-water")) === "off", "no WebGL in this browser");
   await expect(canvas).toHaveAttribute("data-water", "running");
   await page.evaluate(() => {
