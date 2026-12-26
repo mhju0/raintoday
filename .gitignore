@@ -49,6 +49,10 @@ next-env.d.ts
 # workflows but are not part of the application or its public documentation.
 .claude/*
 !.claude/settings.json
+# Shared with every checkout, including cloud sessions.
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/verify/
 .serena/
 .agents/
 .cursor/
